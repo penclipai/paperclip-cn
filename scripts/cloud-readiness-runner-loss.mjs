@@ -11,7 +11,7 @@
 // retried here.
 import { classifyJob, createGithubClient } from "../.github/scripts/runner-loss-rerun.mjs";
 
-const repository = "paperclipai/paperclip";
+const repository = "penclipai/paperclip-cn";
 const workflowPath = ".github/workflows/cloud-readiness.yml";
 // Attempt 1 is often the deferred admission-only pass and attempt 2 the
 // admitted full run, so 4 allows at least two runner-loss retries. The ceiling
@@ -119,7 +119,7 @@ export async function retryRunnerLoss({ sha, failure, api, readAnnotations, read
 export function createRunnerLossRetry({ token, fetcher = fetch, log = console.log }) {
   const client = createGithubClient({ token, fetcher });
   const write = async path => {
-    if (!/^\/repos\/paperclipai\/paperclip\/actions\/runs\/[1-9]\d*\/(cancel|rerun-failed-jobs)$/.test(path)) throw new Error("Invalid runner-loss retry path.");
+    if (!/^\/repos\/penclipai\/paperclip-cn\/actions\/runs\/[1-9]\d*\/(cancel|rerun-failed-jobs)$/.test(path)) throw new Error("Invalid runner-loss retry path.");
     const response = await fetcher(`https://api.github.com${path}`, { method: "POST", redirect: "error",
       headers: { Authorization: `Bearer ${token}`, Accept: "application/vnd.github+json" }, signal: AbortSignal.timeout(30_000) });
     if (!response.ok) throw Object.assign(new Error(`Could not retry a lost readiness runner: HTTP ${response.status}.`), { status: response.status });

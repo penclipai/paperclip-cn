@@ -3739,7 +3739,7 @@ describe("remote provider pack manifest", () => {
             exitCode: 0, timedOut: false, stderr: "",
             stdout: JSON.stringify({
               schema: "paperclip-runner/runnerd-build-metadata/v1", binaryName: "paperclip-runnerd",
-              packageName: "@paperclipai/paperclip-runner", binaryContractVersion: 2,
+              packageName: "@penclipai/paperclip-runner", binaryContractVersion: 2,
               durableSessionCapabilities: ["unlimited_runtime", "connection_lease_renewal"], prpTransportModes: ["listen_ws"],
               providerPacks: [
                 { root: workspacePackRoot, manifest: null, immutable: false },
