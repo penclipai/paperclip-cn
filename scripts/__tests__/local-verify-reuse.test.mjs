@@ -43,7 +43,7 @@ test("source mutation and interruption do not publish reusable passes", { timeou
     };
     child.stdout.on("data", collect); child.stderr.on("data", collect);
     child.once("error", reject);
-    child.once("close", (code, signal) => { clearTimeout(timer); resolve({ code, signal, text, acted }); });
+    child.once("close", (code, signal) => { clearTimeout(timer); resolve({ code: code ?? (signal === "SIGTERM" ? 143 : null), signal, text, acted }); });
   });
   const changed = await runControlled(() => f.write("ui/src/leaf.ts", "export const value = 4;\n"));
   assert.equal(changed.acted, true);
