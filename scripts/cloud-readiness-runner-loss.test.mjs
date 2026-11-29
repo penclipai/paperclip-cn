@@ -5,7 +5,7 @@ import { waitForSourceVerification } from "./cloud-source-verification.mjs";
 import { watchReleaseSource } from "./watch-release-source.mjs";
 
 const sha = "a".repeat(40);
-const repository = { id: 1170821064, full_name: "paperclipai/paperclip" };
+const repository = { id: 1192887762, full_name: "penclipai/paperclip-cn" };
 const lostLog = "2026-11-13T13:49:56.0521573Z ##[error]The runner has received a shutdown signal. This can happen when the runner service is stopped, or a manually started runner is canceled.\n";
 const testLog = "2026-11-13T14:19:18.2551007Z ##[error]AssertionError: expected \"vi.fn()\" to be called 2 times, but got 1 times\n";
 const cancelledNote = { annotation_level: "failure", message: "The operation was canceled." };
@@ -129,16 +129,16 @@ describe("runner-loss retry", () => {
     const g = github({ attempts: {}, startAttempt: 2 });
     g.attempts[2] = reclaimedAttempt(g, 2);
     assert.equal(await g.retry({ failure: { runId: 99, attempt: 2 }, api: g.api }), "retrying");
-    assert.deepEqual(g.writes, ["/repos/paperclipai/paperclip/actions/runs/99/rerun-failed-jobs"]);
+    assert.deepEqual(g.writes, ["/repos/penclipai/paperclip-cn/actions/runs/99/rerun-failed-jobs"]);
   });
 
   test("a reclaimed attempt still running is ended first, then re-run on the next poll", async () => {
     const g = github({ attempts: {}, startAttempt: 2, status: "in_progress" });
     g.attempts[2] = reclaimedAttempt(g, 2);
     assert.equal(await g.retry({ failure: { runId: 99, attempt: 2 }, api: g.api }), "retrying");
-    assert.deepEqual(g.writes, ["/repos/paperclipai/paperclip/actions/runs/99/cancel"]);
+    assert.deepEqual(g.writes, ["/repos/penclipai/paperclip-cn/actions/runs/99/cancel"]);
     assert.equal(await g.retry({ failure: { runId: 99, attempt: 2 }, api: g.api }), "retrying");
-    assert.equal(g.writes.at(-1), "/repos/paperclipai/paperclip/actions/runs/99/rerun-failed-jobs");
+    assert.equal(g.writes.at(-1), "/repos/penclipai/paperclip-cn/actions/runs/99/rerun-failed-jobs");
   });
 
   test("a newer attempt started while evidence was read is never cancelled", async () => {
@@ -219,7 +219,7 @@ describe("runner-loss retry", () => {
     const evidence = async url => url.includes("/annotations") ? Response.json([cancelledNote]) : new Response(lostLog);
     const retry = createRunnerLossRetry({ token: "t", log: () => {}, fetcher: async (url, init = {}) => init.method === "POST" ? fetcher(url, init) : evidence(url) });
     assert.equal(await retry({ sha, failure: { runId: 99, attempt: 2 }, api: g.api }), "retrying");
-    assert.deepEqual(posts, [["https://api.github.com/repos/paperclipai/paperclip/actions/runs/99/rerun-failed-jobs", "POST"]]);
+    assert.deepEqual(posts, [["https://api.github.com/repos/penclipai/paperclip-cn/actions/runs/99/rerun-failed-jobs", "POST"]]);
   });
 });
 
@@ -232,7 +232,7 @@ describe("busy-master simulation", () => {
     g.script.push(greenAttempt(g));
     const proof = await waitForSourceVerification(sha, { api: g.api, ...clock(), log: () => {}, retryRunnerLoss: g.retry });
     assert.deepEqual({ runId: proof.runId, attempt: proof.attempt }, { runId: 99, attempt: 3 });
-    assert.deepEqual(g.writes, ["/repos/paperclipai/paperclip/actions/runs/99/rerun-failed-jobs"]);
+    assert.deepEqual(g.writes, ["/repos/penclipai/paperclip-cn/actions/runs/99/rerun-failed-jobs"]);
   });
 
   test("without the retry the same reclaim fails the release (the 2026-11-13 behavior)", async () => {
@@ -270,7 +270,7 @@ describe("busy-master simulation", () => {
       cancel: async path => imageCancels.push(path), retryRunnerLoss: g.retry });
     assert.equal(proof.attempt, 3);
     assert.deepEqual(imageCancels, []);
-    assert.deepEqual(g.writes, ["/repos/paperclipai/paperclip/actions/runs/99/cancel", "/repos/paperclipai/paperclip/actions/runs/99/rerun-failed-jobs"]);
+    assert.deepEqual(g.writes, ["/repos/penclipai/paperclip-cn/actions/runs/99/cancel", "/repos/penclipai/paperclip-cn/actions/runs/99/rerun-failed-jobs"]);
   });
 
   test("the image watcher still cancels image work on a real failure", async () => {
@@ -279,6 +279,6 @@ describe("busy-master simulation", () => {
     const imageCancels = [];
     await assert.rejects(watchReleaseSource({ sha, runId: 50, attempt: 1, api: g.api, ...clock(), log: () => {},
       cancel: async path => imageCancels.push(path), retryRunnerLoss: g.retry }), /General tests/);
-    assert.deepEqual(imageCancels, ["/repos/paperclipai/paperclip/actions/runs/99/cancel", "/repos/paperclipai/paperclip/actions/runs/50/cancel"]);
+    assert.deepEqual(imageCancels, ["/repos/penclipai/paperclip-cn/actions/runs/99/cancel", "/repos/penclipai/paperclip-cn/actions/runs/50/cancel"]);
   });
 });

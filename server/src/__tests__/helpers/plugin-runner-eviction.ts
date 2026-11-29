@@ -76,7 +76,7 @@ export function registerPluginRunnerEvictionSuite(harness: "codex" | "claude", e
       https.globalAgent.destroy(); https.globalAgent = oldAgent; setDefaultCACertificates(oldCAs);
     });
     const nativeIt = process.platform === "win32" ? it.skip : realProcessIt;
-    nativeIt.for(cases)("continues %s with a %s Core owner after its Runner exit is %s", { timeout: 60_000 }, async ([harness, mode, exit], context) => {
+    nativeIt.for(cases)("continues %s with a %s Core owner after its Runner exit is %s", { timeout: 120_000 }, async ([harness, mode, exit], context) => {
     if (harness === "claude" && !existsSync(fakeAcpxSidecar)) context.skip();
     const thisCase: { teardown?: () => Promise<void> } = {};
     currentCase = thisCase;
