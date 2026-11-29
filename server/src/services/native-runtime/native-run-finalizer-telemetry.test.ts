@@ -293,7 +293,7 @@ describeEmbeddedPostgres("native run finalizer / status decision committer — a
     expect(closedIssue?.status).toBe("done");
     await vi.waitFor(() => expect(agentTaskCompletedCalls(callsBefore)).toHaveLength(1));
     expect(agentTaskCompletedCalls(callsBefore)[0]?.[1]).toMatchObject({
-      agent_id: agentId,
+      agent_id: `hashed:${agentId}`,
       adapter_type: "codex_local",
       task_id: `hashed:${fixture.issueId}`,
     });
