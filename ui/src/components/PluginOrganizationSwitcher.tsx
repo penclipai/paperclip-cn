@@ -1,14 +1,15 @@
 import { translateInstant } from "@/i18n";
 import { useTranslation } from "react-i18next";
 import { useState, type ReactNode } from "react";
-import { ChevronsUpDown } from "lucide-react";
 import type { PluginOrganizationSwitcherProps } from "@penclipai/plugin-sdk/ui";
 import { useAccountIdentity, useCompanyListQuery } from "@/api/companies-query";
 import { useCompany } from "@/context/CompanyContext";
 import { useSidebar } from "@/context/SidebarContext";
 import { useSignOut } from "@/hooks/useSignOut";
+import { ANALYTICS_MASK_CLASS } from "@/lib/analytics/privacy";
 import { PluginSlotMount, usePluginSlots } from "@/plugins/slots";
 import { CompanyPatternIcon } from "./CompanyPatternIcon";
+import { TruncatedText } from "./TruncatedText";
 import { Skeleton } from "./ui/skeleton";
 
 /** Reserve the trigger's space until its owner is known. Never flash another name. */
@@ -18,7 +19,6 @@ function OrganizationSwitcherLoading() {
     className="flex h-9 min-w-0 flex-1 items-center gap-2 px-4">
     <Skeleton className="size-5 shrink-0" />
     <span className="min-w-0 flex-1"><Skeleton className="h-4 w-20 max-w-full" /></span>
-    <ChevronsUpDown className="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
   </div>;
 }
 
@@ -71,6 +71,9 @@ function OrganizationSwitcher({ children, settled, loading, companyId, company, 
       currentCompany: company ? { name: company.name, logoUrl: company.logoUrl ?? null } : null,
       collapsed: false, open, onOpenChange: setOpen,
       onNavigate: closeNavigation, onSignOut: () => signOut.mutate(), signingOut: signOut.isPending,
+      renderTriggerLabel: (name) => (
+        <TruncatedText marquee marqueeResetKey={open} className={ANALYTICS_MASK_CLASS}>{name}</TruncatedText>
+      ),
       renderIcon: (name, logoUrl, inMenu) => <CompanyPatternIcon companyName={name} logoUrl={logoUrl}
         className={inMenu
           ? "size-(--organization-popover-avatar-size) shrink-0 rounded-lg text-(length:--text-micro)"
@@ -79,5 +82,5 @@ function OrganizationSwitcher({ children, settled, loading, companyId, company, 
   };
   return <PluginSlotMount slot={slots[0]!}
     context={{ companyId, companyPrefix: company?.issuePrefix ?? null }}
-    componentProps={{ ...props }} fallback={children} />;
+    componentProps={{ ...props }} fallback={children} reactOnly />;
 }

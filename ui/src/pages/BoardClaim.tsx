@@ -46,7 +46,7 @@ export function BoardClaimPage() {
   });
 
   if (!token || !code) {
-    return <div className="mx-auto max-w-xl py-10 text-sm text-destructive">{translateInstant("boardClaim.invalidUrl")}</div>;
+    return <div className="mx-auto max-w-xl py-10 text-sm text-destructive">Invalid ownership claim URL.</div>;
   }
 
   if (statusQuery.isLoading || sessionQuery.isLoading) {
@@ -60,7 +60,7 @@ export function BoardClaimPage() {
           <QueryErrorState
             size="panel"
             error={statusView.error}
-            action="load the board claim challenge"
+            action="load the instance ownership claim"
             onRetry={statusView.retry}
             retrying={statusView.isFetching}
           />
@@ -78,11 +78,11 @@ export function BoardClaimPage() {
     return (
       <div className="mx-auto max-w-xl py-10">
         <Card className="block p-6">
-          <h1 className="text-lg font-semibold">{translateInstant("boardClaim.claimedTitle")}</h1>
+          <h1 className="text-lg font-semibold">Instance ownership claimed</h1>
           <p className="mt-2 text-sm text-muted-foreground">
             {translateInstant("boardClaim.claimedBody")}</p>
           <Button asChild className="mt-4">
-            <Link to="/">{translateInstant("boardClaim.openBoard")}</Link>
+            <Link to="/">Open Paperclip</Link>
           </Button>
         </Card>
       </div>
@@ -95,7 +95,8 @@ export function BoardClaimPage() {
         <Card className="block p-6">
           <h1 className="text-lg font-semibold">{translateInstant("boardClaim.signInRequired")}</h1>
           <p className="mt-2 text-sm text-muted-foreground">
-            {translateInstant("boardClaim.signInRequiredBody")}</p>
+            Sign in or create an account, then return to this page to claim Instance ownership.
+          </p>
           <Button asChild className="mt-4">
             <Link to={`/auth?next=${encodeURIComponent(currentPath)}`}>{translateInstant("boardClaim.signInButton")}</Link>
           </Button>
@@ -107,7 +108,7 @@ export function BoardClaimPage() {
   return (
     <div className="mx-auto max-w-xl py-10">
       <Card className="block p-6">
-        <h1 className="text-xl font-semibold">{translateInstant("boardClaim.claimTitle")}</h1>
+        <h1 className="text-xl font-semibold">Claim Instance ownership</h1>
         <p className="mt-2 text-sm text-muted-foreground">
           {translateInstant("This will promote your user to instance admin and migrate organization ownership access from local trusted mode.")}</p>
 

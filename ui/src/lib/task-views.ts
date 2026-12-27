@@ -1,5 +1,44 @@
 import { translateInstant } from "@/i18n";
 import type { InboxTab } from "./inbox";
+import {
+  COORDINATOR_LEGACY_TASK_LIST_VIEW_PREFIX,
+  COORDINATOR_ORGANIZATION_SCOPED_PARAMS,
+  COORDINATOR_TASK_VIEW_V2_PREFIX,
+  DEFAULT_TASK_VIEW,
+  MINE_ROUTE_EVALUATION_CONSTANTS,
+  ORGANIZATION_SCOPED_PARAMS,
+  SELECTED_COMPANY_STORAGE_KEY,
+  TASKS_BARE_ROUTE_CONTEXT_KEY,
+  TASK_LAST_VIEW_KEY,
+  TASK_VIEW_KEYS,
+  TASK_VIEW_PARAM,
+  evaluateMineRouteDecision,
+  type BareIssuesViewStorage,
+  type MineRouteEvaluationConstants,
+  type ResolveStoredBareIssuesViewOptions,
+  type TaskViewKey,
+  type TasksBareRouteShellMode,
+} from "./mine-route-decision";
+
+export {
+  COORDINATOR_LEGACY_TASK_LIST_VIEW_PREFIX,
+  COORDINATOR_ORGANIZATION_SCOPED_PARAMS,
+  COORDINATOR_TASK_VIEW_V2_PREFIX,
+  DEFAULT_TASK_VIEW,
+  MINE_ROUTE_EVALUATION_CONSTANTS,
+  ORGANIZATION_SCOPED_PARAMS,
+  SELECTED_COMPANY_STORAGE_KEY,
+  TASKS_BARE_ROUTE_CONTEXT_KEY,
+  TASK_LAST_VIEW_KEY,
+  TASK_VIEW_KEYS,
+  TASK_VIEW_PARAM,
+  evaluateMineRouteDecision,
+  type BareIssuesViewStorage,
+  type MineRouteEvaluationConstants,
+  type ResolveStoredBareIssuesViewOptions,
+  type TaskViewKey,
+  type TasksBareRouteShellMode,
+};
 
 /**
  * The single view registry behind the merged Tasks surface (PAP-670).
@@ -16,21 +55,6 @@ import type { InboxTab } from "./inbox";
  * Views are *not* reimplemented on the other surface: pointing a view at the
  * component that already owns those behaviours is what keeps them intact.
  */
-export const TASK_VIEW_KEYS = [
-  "mine",
-  "unread",
-  "blocked",
-  "recent",
-  "everything",
-  "archived",
-  "needs_attention",
-  "all",
-  "active",
-  "backlog",
-  "done",
-] as const;
-
-export type TaskViewKey = (typeof TASK_VIEW_KEYS)[number];
 export type TaskViewSurface = "inbox" | "issues";
 
 export interface TaskView {
@@ -146,10 +170,6 @@ const VIEWS_BY_KEY = new Map<TaskViewKey, TaskView>(
   TASK_VIEW_GROUPS.flatMap((group) => group.views.map((view) => [view.key, view] as const)),
 );
 
-export const DEFAULT_TASK_VIEW: TaskViewKey = "all";
-export const TASK_VIEW_PARAM = "view";
-export const TASK_LAST_VIEW_KEY = "paperclip:tasks:last-view";
-
 export function isTaskViewKey(value: unknown): value is TaskViewKey {
   return typeof value === "string" && VIEWS_BY_KEY.has(value as TaskViewKey);
 }
@@ -198,20 +218,6 @@ export function saveLastTaskView(key: TaskViewKey): void {
   }
 }
 
-/**
- * Query params that only the organization task list understands. A deep link
- * carrying one of these (the dashboard's "assigned to me", a workspace
- * drill-in, a search hand-off) must not land on a My-work view, so it resolves
- * to `All tasks` instead of the user's last-used view.
- */
-export const ORGANIZATION_SCOPED_PARAMS = [
-  "assignee",
-  "workspace",
-  "participantAgentId",
-  "originKind",
-  "q",
-] as const;
-
 /** Resolves which view a `/issues` visit opens. */
 export function resolveInitialTaskView(
   requested: string | null,
@@ -223,4 +229,65 @@ export function resolveInitialTaskView(
   // opens All tasks rather than silently dropping the filter.
   if (hasOrganizationScopedParam && (!explicit || taskView(explicit).surface === "inbox")) return "all";
   return explicit ?? lastUsed;
+}
+
+export function saveTasksBareRouteContext(
+  context: { userId: string | null; mode: TasksBareRouteShellMode },
+  storage?: Pick<Storage, "setItem" | "removeItem"> | null,
+): void {
+  try {
+    const target =
+      storage !== undefined
+        ? storage
+        : typeof window !== "undefined" && window.localStorage
+          ? window.localStorage
+          : null;
+    if (!target) return;
+    if (!context.userId) {
+      target.removeItem(TASKS_BARE_ROUTE_CONTEXT_KEY);
+      return;
+    }
+    target.setItem(
+      TASKS_BARE_ROUTE_CONTEXT_KEY,
+      JSON.stringify({ userId: context.userId, mode: context.mode }),
+    );
+  } catch {
+    /* Navigation still works when storage is unavailable. */
+  }
+}
+
+/**
+ * Resolves which view a bare `/issues` or `/tasks` navigation will land on from
+ * stored preferences when the active workspace mode and viewer are known
+ * (defaulting to `DEFAULT_TASK_VIEW` (`"mine"`) when no preference is stored
+ * for an active Coordinator or Streamlined workspace), failing closed to
+ * `"all"` when the workspace mode is inactive, organization-only, or unknown.
+ */
+export function resolveStoredBareIssuesView(
+  options?: ResolveStoredBareIssuesViewOptions,
+): TaskViewKey {
+  return evaluateMineRouteDecision(null, null, options, MINE_ROUTE_EVALUATION_CONSTANTS).storedView;
+}
+
+/**
+ * Extracts the raw company prefix segment from a pathname + search when the URL
+ * targets the Mine inbox surface (`/inbox`, `/inbox/mine`, explicit `?view=mine`
+ * or `?view=inbox` without overriding organization filters, or bare `/issues` /
+ * `/tasks` whose active workspace view resolves to `"mine"`).
+ */
+export function extractLikelyMineCompanyPrefix(
+  pathname: string,
+  search: string,
+  options?: ResolveStoredBareIssuesViewOptions,
+): string | null {
+  return evaluateMineRouteDecision(pathname, search, options, MINE_ROUTE_EVALUATION_CONSTANTS)
+    .minePrefix;
+}
+
+export function isLikelyMineRoute(
+  pathname: string,
+  search: string,
+  options?: ResolveStoredBareIssuesViewOptions,
+): boolean {
+  return extractLikelyMineCompanyPrefix(pathname, search, options) !== null;
 }

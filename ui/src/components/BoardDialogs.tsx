@@ -13,6 +13,7 @@ export function BoardDialogs() {
   const { t } = useTranslation();
   const { newIssueOpen, newProjectOpen, newGoalOpen, newAgentOpen } = useDialogState();
   const { closeNewIssue, closeNewProject, closeNewGoal, closeNewAgent } = useDialogActions();
+
   return <>
     <DeferredOverlay requested={newIssueOpen} title={t("newIssue.newTaskTitle", { defaultValue: "New task" })} onClose={closeNewIssue}><NewIssueDialog /></DeferredOverlay>
     <DeferredOverlay requested={newProjectOpen} title={t("New project", { defaultValue: "New project" })} onClose={closeNewProject}><NewProjectDialog /></DeferredOverlay>

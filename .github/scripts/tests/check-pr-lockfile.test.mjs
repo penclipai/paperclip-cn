@@ -26,6 +26,12 @@ test('does not infer a trusted upstream sync from a branch name alone', () => {
   assert.equal(result.passed, false);
 });
 
+test('the dedicated refresh app has the same branch restriction as the legacy writer', () => {
+  const files = makeFiles(['pnpm-lock.yaml', 'tests/runner-e2e/report-lock.patch']);
+  assert.equal(checkLockfile(files, 'paperclip-lockfile-bot[bot]', 'chore/refresh-lockfile').passed, true);
+  assert.equal(checkLockfile(files, 'paperclip-lockfile-bot[bot]', 'fix/other').passed, false);
+  assert.equal(checkLockfile(files, 'another-app[bot]', 'chore/refresh-lockfile').passed, false);
+});
 test('fails when lockfile changed by regular user', () => {
   const result = checkLockfile(makeFiles(['pnpm-lock.yaml']), 'someuser', 'fix/bug');
   assert.equal(result.passed, false);

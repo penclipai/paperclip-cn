@@ -2,7 +2,7 @@ import { translateInstant } from "@/i18n";
 import { useTranslation } from "react-i18next";
 import { AgentAvatar, type AvatarAgent } from "@/components/AgentAvatar";
 import { useEffect, useMemo, useState, type ComponentProps, type ReactNode } from "react";
-import { ChevronRight } from "lucide-react";
+import { ChevronRight, Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
@@ -25,6 +25,7 @@ export function AgentSelect({
   emptyMessage = "No agents yet.",
   disabled = false,
   triggerClassName,
+  addChip = false,
   id,
 }: {
   agents: AgentMultiSelectOption[];
@@ -34,6 +35,7 @@ export function AgentSelect({
   emptyMessage?: string;
   disabled?: boolean;
   triggerClassName?: string;
+  addChip?: boolean;
   id?: string;
 }) {
   useTranslation();
@@ -64,16 +66,20 @@ export function AgentSelect({
           variant="outline"
           size="sm"
           className={cn("w-full justify-between", triggerClassName)}
+          aria-label={addChip ? "Add agent" : undefined}
+          title={addChip ? "Add agent" : undefined}
           disabled={disabled}
         >
+          {addChip ? <Plus className="size-3.5" aria-hidden /> : <>
           <span className={cn("flex min-w-0 items-center gap-2", !selectedAgent && "text-muted-foreground")}>
             {selectedAgent && <AgentAvatar agent={selectedAgent} size={20} />}
             <span className="truncate">{selectedAgent?.name ?? placeholder}</span>
           </span>
           <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" />
+          </>}
         </Button>
       </PopoverTrigger>
-      <PopoverContent className="w-(--radix-popover-trigger-width) p-0" align="start">
+      <PopoverContent className={cn(addChip ? "w-64" : "w-(--radix-popover-trigger-width)", "p-0")} align="start">
         <div className="border-b border-border p-3">
           <Input
             value={filter}
@@ -95,6 +101,7 @@ export function AgentSelect({
                 aria-label={`Select ${agent.name}`}
                 onClick={() => {
                   onChange(agent.id);
+                  setFilter("");
                   setOpen(false);
                 }}
               >

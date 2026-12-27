@@ -1,3 +1,4 @@
+import { uiStyle } from "@/lib/ui-refresh";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { SlidersHorizontal } from "lucide-react";
@@ -249,7 +250,7 @@ export function SearchFilterSheetTrigger({
       <SlidersHorizontal className="h-3.5 w-3.5" />
       {t("searchFilters.filters")}
       {activeCount > 0 ? (
-        <span className="ml-0.5 inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 text-(length:--text-nano) font-semibold tabular-nums text-primary-foreground">
+        <span className={`ml-0.5 ${uiStyle("inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 text-(length:--text-nano) font-semibold tabular-nums text-primary-foreground", "count-badge count-compact count-filter")}`}>
           {activeCount}
         </span>
       ) : null}

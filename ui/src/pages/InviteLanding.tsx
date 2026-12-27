@@ -1,5 +1,6 @@
 import { translateInstant } from "@/i18n";
 import { useTranslation } from "react-i18next";
+import { uiStyle } from "@/lib/ui-refresh";
 import { useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { AGENT_ADAPTER_TYPES } from "@penclipai/shared";
@@ -49,10 +50,10 @@ function readNestedString(value: unknown, path: string[]): string | null {
 }
 
 const fieldClassName =
-  "w-full border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm text-zinc-100 outline-none focus:border-zinc-500";
-const panelClassName = "border border-zinc-800 bg-zinc-950/95 p-6";
+  uiStyle("w-full border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm text-zinc-100 outline-none focus:border-zinc-500", "w-full rounded-md border field-outline bg-background px-3 py-2 text-sm text-foreground");
+const panelClassName = uiStyle("border border-zinc-800 bg-zinc-950/95 p-6", "rounded-dialog border border-border bg-card p-6");
 const modeButtonBaseClassName =
-  "flex-1 border px-3 py-2 text-sm transition-colors";
+  `flex-1 ${uiStyle("border px-3 py-2 text-sm", "rounded-md border px-3 py-2 text-label font-label")} transition-colors`;
 
 function formatHumanRole(role: string | null | undefined) {
   if (!role) return null;
@@ -138,7 +139,6 @@ function isApprovedHumanJoinPayload(payload: unknown, showsAgentForm: boolean) {
 type AwaitingJoinApprovalPanelProps = {
   companyDisplayName: string;
   companyLogoUrl: string | null;
-  invitedByUserName: string | null;
   claimSecret?: string | null;
   claimApiKeyPath?: string | null;
   onboardingTextUrl?: string | null;
@@ -166,47 +166,47 @@ function InviteCompanyLogo({
 function AwaitingJoinApprovalPanel({
   companyDisplayName,
   companyLogoUrl,
-  invitedByUserName,
   claimSecret = null,
   claimApiKeyPath = null,
   onboardingTextUrl = null,
 }: AwaitingJoinApprovalPanelProps) {
   useTranslation();
-  const approverLabel = invitedByUserName ?? "An organization admin";
-
   return (
-    <div className="min-h-screen bg-zinc-950 px-6 py-12 text-zinc-100">
-      <div className="mx-auto max-w-md border border-zinc-800 bg-zinc-950 p-6" data-testid="invite-pending-approval">
+    <div className={uiStyle("min-h-screen bg-zinc-950 px-6 py-12 text-zinc-100", "min-h-screen bg-background px-6 py-12 text-foreground")}>
+      <div className={`mx-auto max-w-md ${uiStyle("border border-zinc-800 bg-zinc-950", "rounded-dialog border border-border bg-card")} p-6`} data-testid="invite-pending-approval">
         <div className="flex items-center gap-3">
           <InviteCompanyLogo
             companyDisplayName={companyDisplayName}
             companyLogoUrl={companyLogoUrl}
-            className="h-12 w-12 border border-zinc-800 rounded-none"
+            className={uiStyle("h-12 w-12 border border-zinc-800 rounded-none", "h-12 w-12 border border-border rounded-none")}
           />
           <h1 className="text-lg font-semibold">{translateInstant("Request to join")}{" "}{companyDisplayName}</h1>
         </div>
         <div className="mt-4 space-y-3">
-          <p className="text-sm text-zinc-400">
-            {translateInstant("Your request is still awaiting approval.")}{" "}{approverLabel} {translateInstant("inviteLanding.mustApprove")}</p>
-          <div className="border border-zinc-800 p-3">
-            <p className="text-xs text-zinc-500 mb-1">{translateInstant("inviteLanding.approvalPage")}</p>
-            <p className="text-sm text-zinc-200">{translateInstant("Settings → Members")}</p>
+          <p className={uiStyle("text-sm text-zinc-400", "text-sm text-muted-foreground")}>
+            Your request is awaiting approval.
+          </p>
+          <div className={uiStyle("border border-zinc-800 p-3", "border border-border p-3")}>
+            <p className={uiStyle("text-xs text-zinc-500 mb-1", "text-xs text-muted-foreground mb-1")}>{translateInstant("inviteLanding.approvalPage")}</p>
+            <p className={uiStyle("text-sm text-zinc-200", "text-sm text-foreground")}>{translateInstant("Settings → Members")}</p>
           </div>
-          <p className="text-sm text-zinc-400">
-            {translateInstant("Ask them to visit")}{" "}<span className="text-zinc-200">{translateInstant("Settings → Members")}</span> {translateInstant("to approve your request.")}</p>
-          <p className="text-xs text-zinc-500">
-            {translateInstant("inviteLanding.refreshAfterApproval")}</p>
+          <p className={uiStyle("text-sm text-zinc-400", "text-sm text-muted-foreground")}>
+            Ask someone with permission to approve join requests to visit <span className={uiStyle("text-zinc-200", "text-foreground")}>Settings → Members</span> to approve your request.
+          </p>
+          <p className={uiStyle("text-xs text-zinc-500", "text-xs text-muted-foreground")}>
+            Refresh this page after you've been approved — you'll be redirected automatically.
+          </p>
         </div>
         {claimSecret && claimApiKeyPath ? (
-          <div className="mt-4 space-y-1 border border-zinc-800 p-3 text-xs text-zinc-400">
-            <div className="text-zinc-200">{translateInstant("inviteLanding.claimSecret")}</div>
+          <div className={`mt-4 space-y-1 border ${uiStyle("border-zinc-800 p-3 text-xs text-zinc-400", "border-border p-3 text-xs text-muted-foreground")}`}>
+            <div className={uiStyle("text-zinc-200", "text-foreground")}>{translateInstant("inviteLanding.claimSecret")}</div>
             <div className={cn("font-mono break-all", ANALYTICS_NO_CAPTURE_CLASS)}>{claimSecret}</div>
             <div className="font-mono break-all">POST {claimApiKeyPath}</div>
           </div>
         ) : null}
         {onboardingTextUrl ? (
-          <div className="mt-4 text-xs text-zinc-400">
-            {translateInstant("Onboarding:")}{" "}<span className={cn("font-mono break-all", ANALYTICS_NO_CAPTURE_CLASS)}>{onboardingTextUrl}</span>
+          <div className={uiStyle("mt-4 text-xs text-zinc-400", "mt-4 text-xs text-muted-foreground")}>
+            {translateInstant("Onboarding:")} <span className={cn("font-mono break-all", ANALYTICS_NO_CAPTURE_CLASS)}>{onboardingTextUrl}</span>
           </div>
         ) : null}
       </div>
@@ -483,7 +483,6 @@ export function InviteLandingPage() {
       <AwaitingJoinApprovalPanel
         companyDisplayName={companyDisplayName}
         companyLogoUrl={companyLogoUrl}
-        invitedByUserName={invitedByUserName}
       />
     );
   }
@@ -505,12 +504,12 @@ export function InviteLandingPage() {
 
   if (result?.kind === "bootstrap") {
     return (
-      <div className="min-h-screen bg-zinc-950 px-6 py-12 text-zinc-100">
-        <div className="mx-auto max-w-md border border-zinc-800 bg-zinc-950 p-6">
+      <div className={uiStyle("min-h-screen bg-zinc-950 px-6 py-12 text-zinc-100", "min-h-screen bg-background px-6 py-12 text-foreground")}>
+        <div className={`mx-auto max-w-md ${uiStyle("border border-zinc-800 bg-zinc-950", "rounded-dialog border border-border bg-card")} p-6`}>
           <h1 className="text-lg font-semibold">{translateInstant("inviteLanding.bootstrapComplete")}</h1>
           <div className="mt-4">
             <Button asChild className="rounded-none">
-              <Link to="/">{translateInstant("inviteLanding.openBoard")}</Link>
+              <Link to="/">Open Paperclip</Link>
             </Button>
           </div>
         </div>
@@ -531,19 +530,19 @@ export function InviteLandingPage() {
 
     return (
       joinedNow ? (
-        <div className="min-h-screen bg-zinc-950 px-6 py-12 text-zinc-100">
-          <div className="mx-auto max-w-md border border-zinc-800 bg-zinc-950 p-6">
+        <div className={uiStyle("min-h-screen bg-zinc-950 px-6 py-12 text-zinc-100", "min-h-screen bg-background px-6 py-12 text-foreground")}>
+          <div className={`mx-auto max-w-md ${uiStyle("border border-zinc-800 bg-zinc-950", "rounded-dialog border border-border bg-card")} p-6`}>
             <div className="flex items-center gap-3">
               <InviteCompanyLogo
                 companyDisplayName={companyDisplayName}
                 companyLogoUrl={companyLogoUrl}
-                className="h-12 w-12 border border-zinc-800 rounded-none"
+                className={uiStyle("h-12 w-12 border border-zinc-800 rounded-none", "h-12 w-12 border border-border rounded-none")}
               />
               <h1 className="text-lg font-semibold">{translateInstant("You joined the organization")}</h1>
             </div>
             <div className="mt-4">
               <Button asChild className="w-full rounded-none">
-                <Link to="/">{translateInstant("inviteLanding.openBoard")}</Link>
+                <Link to="/">Open Paperclip</Link>
               </Button>
             </div>
           </div>
@@ -552,7 +551,6 @@ export function InviteLandingPage() {
         <AwaitingJoinApprovalPanel
           companyDisplayName={companyDisplayName}
           companyLogoUrl={companyLogoUrl}
-          invitedByUserName={invitedByUserName}
           claimSecret={claimSecret}
           claimApiKeyPath={claimApiKeyPath}
           onboardingTextUrl={onboardingTextUrl}
@@ -562,7 +560,7 @@ export function InviteLandingPage() {
   }
 
   return (
-    <div className="min-h-screen bg-zinc-950 px-6 py-12 text-zinc-100">
+    <div className={uiStyle("min-h-screen bg-zinc-950 px-6 py-12 text-zinc-100", "min-h-screen bg-background px-6 py-12 text-foreground")}>
       <div className="mx-auto max-w-5xl">
         <div className="grid gap-6 lg:grid-cols-(--gtc-36)">
           <section className={`${panelClassName} space-y-6`}>
@@ -570,15 +568,16 @@ export function InviteLandingPage() {
               <InviteCompanyLogo
                 companyDisplayName={companyDisplayName}
                 companyLogoUrl={companyLogoUrl}
-                className="h-16 w-16 rounded-none border border-zinc-800"
+                className={uiStyle("h-16 w-16 rounded-none border border-zinc-800", "h-16 w-16 rounded-none border border-border")}
               />
               <div className="min-w-0">
-                <p className="text-xs uppercase tracking-(--tracking-caps) text-zinc-500">
-                  {translateInstant("You&apos;ve been invited to join Paperclip")}</p>
+                <p className={`text-xs uppercase tracking-(--tracking-caps) ${uiStyle("text-zinc-500", "text-muted-foreground")}`}>
+                  You&apos;ve been invited to join Paperclip
+                </p>
                 <h1 className="mt-2 text-2xl font-semibold">
                   {invite.inviteType === "bootstrap_ceo" ? translateInstant("inviteLanding.setupPaperclip") : `Join ${companyDisplayName}`}
                 </h1>
-                <p className="mt-2 max-w-2xl text-sm leading-6 text-zinc-300">
+                <p className={uiStyle("mt-2 max-w-2xl text-sm leading-6 text-zinc-300", "mt-2 max-w-2xl text-sm leading-6 text-foreground")}>
                   {showsAgentForm
                     ? "Review the invite details, then submit the agent information below to start the join request."
                     : requiresHumanAccount
@@ -589,36 +588,37 @@ export function InviteLandingPage() {
             </div>
 
             <div className="grid gap-3 sm:grid-cols-2">
-              <div className="border border-zinc-800 p-3">
-                <div className="text-xs uppercase tracking-(--tracking-caps) text-zinc-500">{translateInstant("Organization")}</div>
-                <div className="mt-1 text-sm text-zinc-100">{companyDisplayName}</div>
+              <div className={uiStyle("border border-zinc-800 p-3", "border border-border p-3")}>
+                <div className={`text-xs uppercase tracking-(--tracking-caps) ${uiStyle("text-zinc-500", "text-muted-foreground")}`}>{translateInstant("Organization")}</div>
+                <div className={uiStyle("mt-1 text-sm text-zinc-100", "mt-1 text-sm text-foreground")}>{companyDisplayName}</div>
               </div>
-              <div className="border border-zinc-800 p-3">
-                <div className="text-xs uppercase tracking-(--tracking-caps) text-zinc-500">{translateInstant("inviteLanding.invitedBy")}</div>
-                <div className="mt-1 text-sm text-zinc-100">{invitedByUserName ?? translateInstant("inviteLanding.paperclipBoard")}</div>
+              <div className={uiStyle("border border-zinc-800 p-3", "border border-border p-3")}>
+                <div className={`text-xs uppercase tracking-(--tracking-caps) ${uiStyle("text-zinc-500", "text-muted-foreground")}`}>{translateInstant("inviteLanding.invitedBy")}</div>
+                <div className={uiStyle("mt-1 text-sm text-zinc-100", "mt-1 text-sm text-foreground")}>{invitedByUserName ?? "Unknown user"}</div>
               </div>
-              <div className="border border-zinc-800 p-3">
-                <div className="text-xs uppercase tracking-(--tracking-caps) text-zinc-500">{translateInstant("inviteLanding.requestedAccess")}</div>
-                <div className="mt-1 text-sm text-zinc-100">
+              <div className={uiStyle("border border-zinc-800 p-3", "border border-border p-3")}>
+                <div className={`text-xs uppercase tracking-(--tracking-caps) ${uiStyle("text-zinc-500", "text-muted-foreground")}`}>{translateInstant("inviteLanding.requestedAccess")}</div>
+                <div className={uiStyle("mt-1 text-sm text-zinc-100", "mt-1 text-sm text-foreground")}>
                   {showsAgentForm ? translateInstant("inviteLanding.agentJoinRequest") : requestedHumanRole ?? translateInstant("Organization access")}
                 </div>
               </div>
-              <div className="border border-zinc-800 p-3">
-                <div className="text-xs uppercase tracking-(--tracking-caps) text-zinc-500">{translateInstant("inviteLanding.inviteExpires")}</div>
-                <div className="mt-1 text-sm text-zinc-100">{formatDate(invite.expiresAt)}</div>
+              <div className={uiStyle("border border-zinc-800 p-3", "border border-border p-3")}>
+                <div className={`text-xs uppercase tracking-(--tracking-caps) ${uiStyle("text-zinc-500", "text-muted-foreground")}`}>{translateInstant("inviteLanding.inviteExpires")}</div>
+                <div className={uiStyle("mt-1 text-sm text-zinc-100", "mt-1 text-sm text-foreground")}>{formatDate(invite.expiresAt)}</div>
               </div>
             </div>
 
             {inviteMessage ? (
-              <div className="border border-amber-500/40 bg-amber-500/10 p-4">
-                <div className="text-xs uppercase tracking-(--tracking-caps) text-amber-200/80">{translateInstant("inviteLanding.messageFromInviter")}</div>
-                <p className="mt-2 text-sm leading-6 text-amber-50">{inviteMessage}</p>
+              <div className={uiStyle("border border-amber-500/40 bg-amber-500/10 p-4", "border border-warning/30 bg-warning-surface p-4")}>
+                <div className={`text-xs uppercase tracking-(--tracking-caps) ${uiStyle("text-amber-200/80", "text-warning")}`}>{translateInstant("inviteLanding.messageFromInviter")}</div>
+                <p className={uiStyle("mt-2 text-sm leading-6 text-amber-50", "mt-2 text-sm leading-6 text-warning")}>{inviteMessage}</p>
               </div>
             ) : null}
 
             {sessionQuery.data ? (
-              <div className="border border-emerald-500/40 bg-emerald-500/10 p-4 text-sm text-emerald-50">
-                {translateInstant("Signed in as")}{" "}<span className="font-medium">{sessionLabel}</span>{translateInstant(".")}</div>
+              <div className={uiStyle("border border-emerald-500/40 bg-emerald-500/10 p-4 text-sm text-emerald-50", "border border-success/30 bg-success-surface p-4 text-sm text-success")}>
+                {translateInstant("Signed in as")} <span className="font-medium">{sessionLabel}</span>.
+              </div>
             ) : null}
           </section>
 
@@ -627,11 +627,12 @@ export function InviteLandingPage() {
               <div className="space-y-4">
                 <div>
                   <h2 className="text-lg font-semibold">{translateInstant("inviteLanding.submitAgentDetails")}</h2>
-                  <p className="mt-1 text-sm text-zinc-400">
-                    {translateInstant("inviteLanding.createsApproval")}{" "}{companyDisplayName}{translateInstant(".")}</p>
+                  <p className={uiStyle("mt-1 text-sm text-zinc-400", "mt-1 text-sm text-muted-foreground")}>
+                    This invite will create an approval request for a new agent in {companyDisplayName}.
+                  </p>
                 </div>
                 <label className="block text-sm">
-                  <span className="mb-1 block text-zinc-400">{translateInstant("Agent name")}</span>
+                  <span className={uiStyle("mb-1 block text-zinc-400", "mb-1 block text-muted-foreground")}>{translateInstant("Agent name")}</span>
                   <input
                     className={fieldClassName}
                     value={agentName}
@@ -639,7 +640,7 @@ export function InviteLandingPage() {
                   />
                 </label>
                 <label className="block text-sm">
-                  <span className="mb-1 block text-zinc-400">{translateInstant("Adapter type")}</span>
+                  <span className={uiStyle("mb-1 block text-zinc-400", "mb-1 block text-muted-foreground")}>{translateInstant("Adapter type")}</span>
                   <select
                     className={fieldClassName}
                     value={selectedAdapterType ?? ""}
@@ -655,7 +656,7 @@ export function InviteLandingPage() {
                   </select>
                 </label>
                 <label className="block text-sm">
-                  <span className="mb-1 block text-zinc-400">{translateInstant("Capabilities")}</span>
+                  <span className={uiStyle("mb-1 block text-zinc-400", "mb-1 block text-muted-foreground")}>{translateInstant("Capabilities")}</span>
                   <textarea
                     className={fieldClassName}
                     rows={4}
@@ -663,7 +664,7 @@ export function InviteLandingPage() {
                     onChange={(event) => setCapabilities(event.target.value)}
                   />
                 </label>
-                {error ? <p className="text-xs text-red-400">{error}</p> : null}
+                {error ? <p className={uiStyle("text-xs text-red-400", "text-xs text-destructive")}>{error}</p> : null}
                 <Button
                   className="w-full rounded-none"
                   disabled={acceptMutation.isPending || agentName.trim().length === 0 || !selectedAdapterType}
@@ -678,7 +679,7 @@ export function InviteLandingPage() {
                   <h2 className="text-lg font-semibold">
                     {authMode === "sign_up" ? translateInstant("inviteLanding.createYourAccount") : translateInstant("inviteLanding.signInToContinue")}
                   </h2>
-                  <p className="mt-1 text-sm text-zinc-400">
+                  <p className={uiStyle("mt-1 text-sm text-zinc-400", "mt-1 text-sm text-muted-foreground")}>
                     {authMode === "sign_up"
                       ? `Start with a Paperclip account. After that, you'll come right back here to accept the invite for ${companyDisplayName}.`
                       : "Use the Paperclip account that already matches this invite. If you do not have one yet, switch back to create account."}
@@ -690,8 +691,8 @@ export function InviteLandingPage() {
                     type="button"
                     className={`${modeButtonBaseClassName} ${
                       authMode === "sign_up"
-                        ? "border-zinc-100 bg-zinc-100 text-zinc-950"
-                        : "border-zinc-800 text-zinc-300 hover:border-zinc-600"
+                        ? uiStyle("border-zinc-100 bg-zinc-100 text-zinc-950", "border-primary bg-primary text-primary-foreground")
+                        : uiStyle("border-zinc-800 text-zinc-300 hover:border-zinc-600", "border-border text-foreground hover:border-input")
                     }`}
                     onClick={() => {
                       setAuthFeedback(null);
@@ -703,8 +704,8 @@ export function InviteLandingPage() {
                     type="button"
                     className={`${modeButtonBaseClassName} ${
                       authMode === "sign_in"
-                        ? "border-zinc-100 bg-zinc-100 text-zinc-950"
-                        : "border-zinc-800 text-zinc-300 hover:border-zinc-600"
+                        ? uiStyle("border-zinc-100 bg-zinc-100 text-zinc-950", "border-primary bg-primary text-primary-foreground")
+                        : uiStyle("border-zinc-800 text-zinc-300 hover:border-zinc-600", "border-border text-foreground hover:border-input")
                     }`}
                     onClick={() => {
                       setAuthFeedback(null);
@@ -731,7 +732,7 @@ export function InviteLandingPage() {
                 >
                   {authMode === "sign_up" ? (
                     <label className="block text-sm" htmlFor="invite-name">
-                      <span className="mb-1 block text-zinc-400">{translateInstant("Name")}</span>
+                      <span className={uiStyle("mb-1 block text-zinc-400", "mb-1 block text-muted-foreground")}>{translateInstant("Name")}</span>
                       <input
                         id="invite-name"
                         name="name"
@@ -751,7 +752,7 @@ export function InviteLandingPage() {
                     </label>
                   ) : null}
                   <label className="block text-sm" htmlFor="invite-email">
-                    <span className="mb-1 block text-zinc-400">{translateInstant("Email")}</span>
+                    <span className={uiStyle("mb-1 block text-zinc-400", "mb-1 block text-muted-foreground")}>{translateInstant("Email")}</span>
                     <input
                       id="invite-email"
                       name="email"
@@ -771,7 +772,7 @@ export function InviteLandingPage() {
                     />
                   </label>
                   <label className="block text-sm" htmlFor="invite-password">
-                    <span className="mb-1 block text-zinc-400">{translateInstant("Password")}</span>
+                    <span className={uiStyle("mb-1 block text-zinc-400", "mb-1 block text-muted-foreground")}>{translateInstant("Password")}</span>
                     <input
                       id="invite-password"
                       name="password"
@@ -794,7 +795,7 @@ export function InviteLandingPage() {
                       id={authErrorId}
                       role="alert"
                       className={`text-xs ${
-                        authFeedback.tone === "info" ? "text-amber-300" : "text-red-400"
+                        authFeedback.tone === "info" ? uiStyle("text-amber-300", "text-info") : uiStyle("text-red-400", "text-destructive")
                       }`}
                     >
                       {authFeedback.message}
@@ -814,7 +815,7 @@ export function InviteLandingPage() {
                   </Button>
                 </form>
 
-                <p className="text-xs leading-5 text-zinc-500">
+                <p className={uiStyle("text-xs leading-5 text-zinc-500", "text-xs leading-5 text-muted-foreground")}>
                   {authMode === "sign_up"
                     ? translateInstant("inviteLanding.alreadySignedUpHint")
                     : "No account yet? Switch back to create account so you can accept the invite with a new login."}
@@ -832,7 +833,7 @@ export function InviteLandingPage() {
                         ? translateInstant("inviteLanding.acceptBootstrapInvite")
                         : "Accept organization invite"}
                   </h2>
-                  <p className="mt-1 text-sm text-zinc-400">
+                  <p className={uiStyle("mt-1 text-sm text-zinc-400", "mt-1 text-sm text-muted-foreground")}>
                     {shouldAutoAcceptHumanInvite
                       ? `Granting your access to ${companyDisplayName}.`
                       : isCurrentMember
@@ -842,9 +843,9 @@ export function InviteLandingPage() {
                         }.`}
                   </p>
                 </div>
-                {error ? <p className="text-xs text-red-400">{error}</p> : null}
+                {error ? <p className={uiStyle("text-xs text-red-400", "text-xs text-destructive")}>{error}</p> : null}
                 {shouldAutoAcceptHumanInvite ? (
-                  <div className="text-sm text-zinc-400">
+                  <div className={uiStyle("text-sm text-zinc-400", "text-sm text-muted-foreground")}>
                     {acceptMutation.isPending ? translateInstant("inviteLanding.submittingRequest") : translateInstant("inviteLanding.finishingSignIn")}
                   </div>
                 ) : (

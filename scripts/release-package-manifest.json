@@ -135,6 +135,11 @@
     "publishFromCi": true
   },
   {
+    "dir": "packages/plugins/sandbox-providers/azure-foundry",
+    "name": "@penclipai/plugin-azure-foundry",
+    "publishFromCi": false
+  },
+  {
     "dir": "packages/plugins/sandbox-providers/boxd",
     "name": "@penclipai/plugin-boxd",
     "publishFromCi": true

@@ -1,5 +1,6 @@
 import { translateInstant } from "@/i18n";
 import { useTranslation } from "react-i18next";
+import { uiStyle } from "@/lib/ui-refresh";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import type {
@@ -1277,7 +1278,7 @@ export function CompanyExport() {
               {selectedCount > 0 && ` (~${formatBytes(estimatedZipBytes)})`}
             </span>
             {warnings.length > 0 && (
-              <span className="text-amber-500">
+              <span className={uiStyle("text-amber-500", "text-warning")}>
                 {translateInstant(
                   warnings.length === 1
                     ? "companyExport.warningCountSingle"
@@ -1308,9 +1309,9 @@ export function CompanyExport() {
 
       {/* Warnings */}
       {warnings.length > 0 && (
-        <div className="mx-5 mt-3 rounded-md border border-amber-500/30 bg-amber-500/5 px-4 py-3">
+        <div className={`mx-5 mt-3 rounded-md border ${uiStyle("border-amber-500/30 bg-amber-500/5", "border-warning/30 bg-warning-surface")} px-4 py-3`}>
           {warnings.map((w) => (
-            <div key={w} className="text-xs text-amber-500">
+            <div key={w} className={uiStyle("text-xs text-amber-500", "text-xs text-warning")}>
               {localizeExportWarning(w)}
             </div>
           ))}
@@ -1319,7 +1320,7 @@ export function CompanyExport() {
 
       {/* Export fidelity: data the bundle will not carry */}
       {fidelityReport && fidelityReport.warnings.length > 0 && (
-        <div className="mx-5 mt-3 rounded-md border border-amber-500/30 bg-amber-500/5 px-4 py-3">
+        <div className={`mx-5 mt-3 rounded-md border ${uiStyle("border-amber-500/30 bg-amber-500/5", "border-warning/30 bg-warning-surface")} px-4 py-3`}>
           <h3 className="mb-1.5 text-xs font-medium">
             {translateInstant("companyExport.notIncluded")}
           </h3>
@@ -1328,9 +1329,7 @@ export function CompanyExport() {
               key={warning.code}
               className={cn(
                 "text-xs",
-                warning.severity === "blocker"
-                  ? "font-medium text-destructive"
-                  : "text-amber-500",
+                warning.severity === "blocker" ? "font-medium text-destructive" : uiStyle("text-amber-500", "text-warning"),
               )}
             >
               {localizeFidelityWarning(warning)}

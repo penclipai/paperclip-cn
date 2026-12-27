@@ -1,3 +1,4 @@
+import { withoutServerEnvironmentMarker } from "@penclipai/adapter-utils/remote-command-environment";
 import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 import fs from "node:fs/promises";
 import os from "node:os";
@@ -508,7 +509,7 @@ class CodexRpcClient {
   }
 
   static async create(): Promise<CodexRpcClient> {
-    const env = ensurePathInEnv(process.env);
+    const env = ensurePathInEnv(withoutServerEnvironmentMarker(process.env));
     const command = await resolveCommandForLogs("codex", process.cwd(), env);
     return new CodexRpcClient(command, env);
   }

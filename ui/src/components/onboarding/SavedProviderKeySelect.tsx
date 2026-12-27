@@ -1,6 +1,6 @@
 import { translateInstant } from "@/i18n";
 import { useTranslation } from "react-i18next";
-import { aiConnectionsApi } from "@/api/ai-connections";
+import { aiConnectionsQueryOptions } from "@/lib/ai-connections-query";
 import type { AiProvider } from "@penclipai/shared";
 import { useQuery } from "@tanstack/react-query";
 import { agentsApi } from "@/api/agents";
@@ -20,11 +20,11 @@ export function useSavedProviderKeys(
   enabled = true,
 ) {
   const provider = ({ ANTHROPIC_API_KEY: "anthropic", OPENAI_API_KEY: "openai", OPENROUTER_API_KEY: "openrouter", XAI_API_KEY: "xai", GEMINI_API_KEY: "google" } as Record<string, AiProvider>)[envKey];
-  const managed = useQuery({
-    queryKey: ["ai-connections", companyId],
-    queryFn: () => aiConnectionsApi.list(companyId!),
-    enabled: Boolean(companyId && provider) && enabled,
-  });
+  const managed = useQuery(
+    aiConnectionsQueryOptions(companyId, {
+      enabled: Boolean(provider) && enabled,
+    }),
+  );
   const managedAccounts = provider && managed.data ? savedManagedProviderAccounts(companyId!, provider, managed.data.currentUserId, managed.data.connections) : [];
   const personal = useQuery({
     queryKey: queryKeys.secrets.myUserSecrets(companyId ?? ""),
@@ -87,7 +87,7 @@ export function SavedProviderKeySelect({
 }) {
   useTranslation();
   return (
-    <div className="space-y-2">
+    <div className="space-y-2 empty:hidden">
       {options.length > 0 && (
         <label className="block space-y-2 text-sm">
           <span>{kind === "api" ? "API key" : "Subscription"}</span>

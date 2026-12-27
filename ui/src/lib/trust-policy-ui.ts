@@ -6,7 +6,6 @@ import {
   LOW_TRUST_REVIEW_RAW_OUTPUT_DISPOSITION,
   type AgentPermissions,
   type LowTrustBoundary,
-  type SourceTrustMetadata,
   type TrustAuthorizationPolicy,
   type TrustPreset,
 } from "@penclipai/shared";
@@ -25,7 +24,7 @@ export const TRUST_PRESET_DESCRIPTIONS: Record<TrustPreset, string> = {
   get standard() { return translateInstant("trustPreset.description.standard", { defaultValue: "Organization-visible collaboration. This is the default for normal work." }); },
   get low_trust_review() {
     return translateInstant("trustPreset.description.lowTrustReview", {
-      defaultValue: "Contained for hostile or untrusted input. Narrow Paperclip API, quarantined output. Use for PR review and external-content triage.",
+      defaultValue: "Contained for hostile or untrusted input. Narrow Paperclip API, private-by-default output. Use for PR review and external-content triage.",
     });
   },
 };
@@ -176,10 +175,4 @@ export function summarizeLowTrustBoundaryTarget(
 
 export function lowTrustBoundaryHasScope(boundary: LowTrustBoundary | null | undefined) {
   return countBoundaryTargets(boundary) > 0;
-}
-
-export function sourceTrustLabel(sourceTrust: SourceTrustMetadata | null | undefined) {
-  if (!sourceTrust || sourceTrust.preset !== LOW_TRUST_REVIEW_PRESET) return null;
-  if (sourceTrust.disposition === "promoted") return translateInstant("trustPreset.source.promoted", { defaultValue: "Promoted from low-trust" });
-  return translateInstant("trustPreset.source.lowTrust", { defaultValue: "Low-trust source" });
 }

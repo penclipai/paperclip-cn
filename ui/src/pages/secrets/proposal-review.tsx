@@ -1,5 +1,6 @@
 import { useTranslation } from "react-i18next";
 import { translateInstant } from "@/i18n";
+import { uiStyle } from "@/lib/ui-refresh";
 import { AgentAvatar } from "@/components/AgentAvatar";
 import { useCallback, useMemo, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
@@ -166,7 +167,7 @@ export function DeliveryBadge({ configPath }: { configPath: string | null }) {
       variant="outline"
       className={cn(
         "h-5 gap-1 px-1.5 text-(length:--text-nano) font-normal",
-        isEnv && "border-sky-500/30 bg-sky-500/10 text-sky-700 dark:text-sky-300",
+        isEnv && uiStyle("border-sky-500/30 bg-sky-500/10 text-sky-700 dark:text-sky-300", "border-info/30 bg-info-surface text-info"),
         isApi && "border-violet-500/30 bg-violet-500/10 text-violet-700 dark:text-violet-300",
         !isEnv && !isApi && "border-border bg-muted/40 text-muted-foreground",
       )}
@@ -185,7 +186,7 @@ export function ProposedBadge({ className }: { className?: string }) {
       variant="outline"
       className={cn(
         "h-5 gap-1 px-1.5 text-(length:--text-nano) font-medium",
-        "border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-300",
+        uiStyle("border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-300", "border-warning/30 bg-warning-surface text-warning"),
         className,
       )}
     >
@@ -637,7 +638,7 @@ function BindingApproveBody({
 
       {/* Cascade pairing: the secret is itself still a pending proposal. */}
       {proposal.secretProposalId ? (
-        <label className="flex items-start gap-2 rounded-md border border-amber-500/30 bg-amber-500/5 p-2.5 text-xs">
+        <label className={`flex items-start gap-2 rounded-md border ${uiStyle("border-amber-500/30 bg-amber-500/5", "border-warning/30 bg-warning-surface")} p-2.5 text-xs`}>
           <Checkbox
             checked={draft.cascade}
             onCheckedChange={(checked) => onChange({ ...draft, cascade: checked === true })}

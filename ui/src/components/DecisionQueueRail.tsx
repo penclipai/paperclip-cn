@@ -2,8 +2,7 @@ import { translateInstant } from "@/i18n";
 import { useTranslation } from "react-i18next";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@/lib/router";
-import { decisionQueuesApi } from "../api/decisionQueues";
-import { queryKeys } from "../lib/queryKeys";
+import { decisionQueuesListQueryOptions } from "../lib/decision-queues-query";
 import { cn } from "../lib/utils";
 
 const RECENT_ACTIVITY_MS = 24 * 60 * 60 * 1000;
@@ -28,11 +27,7 @@ interface DecisionQueueRailProps {
  */
 export function DecisionQueueRail({ companyId, activeQueueKey = null }: DecisionQueueRailProps) {
   useTranslation();
-  const { data: queues } = useQuery({
-    queryKey: queryKeys.decisionQueues.list(companyId),
-    queryFn: () => decisionQueuesApi.list(companyId),
-    enabled: !!companyId,
-  });
+  const { data: queues } = useQuery(decisionQueuesListQueryOptions(companyId));
 
   // Nothing to show until at least one queue exists — the desk still works
   // without the rail, so render nothing rather than a lone "All" chip.
@@ -92,7 +87,7 @@ function Chip({
       )}
       <span className="truncate">{label}</span>
       {count != null && count > 0 && (
-        <span className="tabular-nums text-(length:--text-nano) text-muted-foreground">{count}</span>
+        <span className="count-badge tabular-nums text-(length:--text-nano) text-muted-foreground">{count}</span>
       )}
     </Link>
   );

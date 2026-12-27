@@ -1,6 +1,6 @@
 import { codexLocalReasoningEffortsForModel, isCodexLocalFastModeSupported, isCodexLocalKnownModel } from "@penclipai/adapter-codex-local";
 import { claudeLocalReasoningEffortsForModel } from "@penclipai/adapter-claude-local";
-import { resolvePaperclipRunnerModel } from "@penclipai/adapter-utils";
+import { PAPERCLIP_RUNNER_DEFAULT_ACPX_GROK_MODEL, resolvePaperclipRunnerModel } from "@penclipai/adapter-utils";
 import { DEFAULT_GROK_LOCAL_MODEL, grokLocalReasoningEffortsForModel } from "@penclipai/adapter-grok-local";
 import { DEFAULT_KIMI_LOCAL_MODEL, modelSupportsEffort, KIMI_SUPPORTED_EFFORTS } from "@penclipai/adapter-kimi-local";
 import { aiConnectionBindingSchema, aiRuntimeConnectionBindingSchema, agentHarnessType, type Agent, type IssueAssigneeAdapterOverrides } from "@penclipai/shared";
@@ -45,9 +45,9 @@ export function composerDefaultModel(agent: Agent | undefined): string {
   if (agent.adapterType === "paperclip_runner") {
     const provider = composerCatalogProvider(agent);
     if (provider === "codex" || provider === "opencode") return resolvePaperclipRunnerModel(provider, config.model);
-    if (provider === "acpx" && config.acpxAgent === "grok") return "grok-4.7";
-    if (provider === "acpx" && config.acpxAgent === "kimi") return "";
-    if (provider === "acpx" && config.acpxAgent !== "grok") return resolvePaperclipRunnerModel(provider, config.model);
+    if (provider === "acpx" && config.acpxAgent === "grok") return PAPERCLIP_RUNNER_DEFAULT_ACPX_GROK_MODEL;
+    if (provider === "acpx" && (!config.acpxAgent || config.acpxAgent === "claude")) return resolvePaperclipRunnerModel(provider, config.model);
+    if (provider === "acpx") return "";
   }
   return "";
 }

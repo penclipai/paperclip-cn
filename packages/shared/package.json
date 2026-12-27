@@ -16,6 +16,8 @@
   "exports": {
     ".": "./src/index.ts",
     "./telemetry": "./src/telemetry/index.ts",
+    "./sdk": "./src/sdk/index.ts",
+    "./headless": "./src/headless/index.ts",
     "./*": "./src/*.ts"
   },
   "publishConfig": {
@@ -28,6 +30,14 @@
       "./telemetry": {
         "types": "./dist/telemetry/index.d.ts",
         "import": "./dist/telemetry/index.js"
+      },
+      "./sdk": {
+        "types": "./dist/sdk/index.d.ts",
+        "import": "./dist/sdk/index.js"
+      },
+      "./headless": {
+        "types": "./dist/headless/index.d.ts",
+        "import": "./dist/headless/index.js"
       },
       "./*": {
         "types": "./dist/*.d.ts",
@@ -43,6 +53,7 @@
   "scripts": {
     "build": "tsc && node ../../scripts/fs-ops.mjs mkdir dist/cliplab && node ../../scripts/fs-ops.mjs cp src/cliplab/LICENSE dist/cliplab/LICENSE && node ../../scripts/fs-ops.mjs cp src/cliplab/PROVENANCE.md dist/cliplab/PROVENANCE.md",
     "clean": "node ../../scripts/fs-ops.mjs rm dist",
+    "test": "pnpm -w exec vitest run --project @penclipai/shared",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {

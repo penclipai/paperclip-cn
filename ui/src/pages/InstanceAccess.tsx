@@ -1,5 +1,6 @@
 import { translateInstant } from "@/i18n";
 import { useTranslation } from "react-i18next";
+import { uiStyle } from "@/lib/ui-refresh";
 import { useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Shield, ShieldCheck } from "lucide-react";
@@ -153,7 +154,7 @@ export function InstanceAccess() {
           <label className="block space-y-2 text-sm">
             <span className="font-medium">{translateInstant("Search users")}</span>
             <input
-              className="w-full rounded-md border border-border bg-background px-3 py-2"
+              className={`w-full rounded-md border ${uiStyle("border-border", "field-outline")} bg-background px-3 py-2`}
               value={search}
               onChange={(event) => setSearch(event.target.value)}
               placeholder={translateInstant("Search by name or email")}
@@ -177,7 +178,7 @@ export function InstanceAccess() {
                     <div className="truncate text-sm text-muted-foreground">{user.email || user.id}</div>
                   </div>
                   {user.isInstanceAdmin ? (
-                    <ShieldCheck className="h-4 w-4 text-emerald-600" />
+                    <ShieldCheck className={uiStyle("h-4 w-4 text-emerald-600", "h-4 w-4 text-success")} />
                   ) : null}
                 </div>
                 <div className="mt-2 text-xs text-muted-foreground">

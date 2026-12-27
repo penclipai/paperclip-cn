@@ -1,5 +1,7 @@
 import { translateInstant } from "@/i18n";
 import { useTranslation } from "react-i18next";
+import { ToolbarSearch } from "@/components/ToolbarSearch";
+import { uiRefresh, uiStyle } from "@/lib/ui-refresh";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useParams, useSearchParams } from "@/lib/router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -24,7 +26,6 @@ import { AGENT_ADAPTER_TYPES } from "@penclipai/shared";
 import { teamCatalogApi } from "../api/teamCatalog";
 import { agentsApi } from "../api/agents";
 import { getAdapterLabel } from "../adapters/adapter-display-registry";
-import { useCloudInstance } from "@/hooks/useCloudInstance";
 import { useCloudHarnessPolicy } from "@/hooks/useCloudHarnessPolicy";
 import { unrestrictedCloudHarnessPolicy, type CloudHarnessPolicy } from "@/lib/cloud-harness-policy";
 import {
@@ -130,12 +131,11 @@ const TEAM_INSTALL_FORBIDDEN_ADAPTER_TYPES = new Set(["process", "http"]);
 export function listTeamInstallAdapterTypes(
   disabledTypes: Set<string>,
   adapterRegistryLoaded: boolean,
-  cloud = false,
   harnessPolicy: CloudHarnessPolicy = unrestrictedCloudHarnessPolicy,
 ) {
   return AGENT_ADAPTER_TYPES.filter(
     (type) =>
-      (!cloud || harnessPolicy.isCloudHarnessAllowed(type)) &&
+      harnessPolicy.isCloudHarnessAllowed(type) &&
       !TEAM_INSTALL_FORBIDDEN_ADAPTER_TYPES.has(type) &&
       !disabledTypes.has(type) &&
       (type !== "paperclip_runner" || adapterRegistryLoaded),
@@ -145,11 +145,11 @@ export function listTeamInstallAdapterTypes(
 export function resolveTeamInstallAdapterType(
   requestedType: string,
   selectableAdapterTypes: readonly string[],
-  { cloud = false, adapterConfig = {}, harnessPolicy = unrestrictedCloudHarnessPolicy, nativeRunnerAvailable = selectableAdapterTypes.includes("paperclip_runner") }: {
-    cloud?: boolean; adapterConfig?: Record<string, unknown>; harnessPolicy?: CloudHarnessPolicy; nativeRunnerAvailable?: boolean;
+  { adapterConfig = {}, harnessPolicy = unrestrictedCloudHarnessPolicy, nativeRunnerAvailable = selectableAdapterTypes.includes("paperclip_runner") }: {
+    adapterConfig?: Record<string, unknown>; harnessPolicy?: CloudHarnessPolicy; nativeRunnerAvailable?: boolean;
   } = {},
 ) {
-  const profileAllowed = !cloud || harnessPolicy.isCloudHarnessAllowed(requestedType, adapterConfig);
+  const profileAllowed = harnessPolicy.isCloudHarnessAllowed(requestedType, adapterConfig);
   // A saved native profile can be allowed even when the default Codex profile
   // is excluded. Keep that profile without adding an invalid generic fallback.
   if (profileAllowed && (selectableAdapterTypes.includes(requestedType) || (requestedType === "paperclip_runner" && nativeRunnerAvailable))) return requestedType;
@@ -162,11 +162,10 @@ export function resolveTeamInstallAdapterType(
 function teamInstallSelectionConfig(
   source: { adapterType: string; adapterConfig: Record<string, unknown> },
   overrideType: string | undefined,
-  cloud: boolean,
   harnessPolicy: CloudHarnessPolicy,
 ) {
   const preserveSource = !overrideType || (overrideType === source.adapterType
-    && (!cloud || harnessPolicy.isCloudHarnessAllowed(source.adapterType, source.adapterConfig)));
+    && harnessPolicy.isCloudHarnessAllowed(source.adapterType, source.adapterConfig));
   return preserveSource ? source.adapterConfig : {};
 }
 
@@ -272,25 +271,25 @@ const TRUST_META: Record<
   markdown_only: {
     label: "Markdown only",
     tip: "Contains only markdown and references. No executable content.",
-    tone: "text-emerald-600 dark:text-emerald-300 border-emerald-500/30",
+    tone: uiStyle("text-emerald-600 dark:text-emerald-300 border-emerald-500/30", "text-success border-success/30"),
     Icon: ShieldCheck,
   },
   assets: {
     label: "Assets",
     tip: "Includes static assets (images, fixtures). No executable content.",
-    tone: "text-emerald-600 dark:text-emerald-300 border-emerald-500/30",
+    tone: uiStyle("text-emerald-600 dark:text-emerald-300 border-emerald-500/30", "text-success border-success/30"),
     Icon: ShieldCheck,
   },
   scripts_executables: {
     label: "Scripts",
     tip: "Includes executable scripts that were security-reviewed before bundling.",
-    tone: "text-amber-600 dark:text-amber-300 border-amber-500/30",
+    tone: uiStyle("text-amber-600 dark:text-amber-300 border-amber-500/30", "text-warning border-warning/30"),
     Icon: AlertTriangle,
   },
   external_sources: {
     label: "External sources",
     tip: "References external sources resolved at install time.",
-    tone: "text-amber-600 dark:text-amber-300 border-amber-500/30",
+    tone: uiStyle("text-amber-600 dark:text-amber-300 border-amber-500/30", "text-warning border-warning/30"),
     Icon: AlertTriangle,
   },
 };
@@ -320,7 +319,7 @@ const COMPAT_META: Record<
   CatalogTeamCompatibility,
   { label: string; tone: string }
 > = {
-  compatible: { label: "Compatible", tone: "text-emerald-600 dark:text-emerald-300 border-emerald-500/30" },
+  compatible: { label: "Compatible", tone: uiStyle("text-emerald-600 dark:text-emerald-300 border-emerald-500/30", "text-success border-success/30") },
   unknown: { label: "Unknown compat", tone: "text-muted-foreground border-border" },
   invalid: { label: "Invalid", tone: "text-rose-600 dark:text-rose-300 border-rose-500/30" },
 };
@@ -365,7 +364,7 @@ function RiskBanner({ team }: { team: CatalogTeam }) {
   return (
     <div
       role="alert"
-      className="rounded-md border border-amber-500/30 bg-amber-500/10 px-3 py-2.5 text-amber-700 dark:text-amber-300"
+      className={uiStyle("rounded-md border border-amber-500/30 bg-amber-500/10 px-3 py-2.5 text-amber-700 dark:text-amber-300", "rounded-md border border-warning/30 bg-warning-surface px-3 py-2.5 text-warning")}
     >
       <div className="flex items-center gap-2 text-sm font-medium">
         <AlertTriangle className="h-4 w-4" />
@@ -532,10 +531,10 @@ export function TeamHierarchyPreview({ team }: { team: CatalogTeam }) {
             key={slug}
             className={cn(
               "flex items-center gap-2 px-3 py-2 text-sm",
-              requiresManager && "border-l-2 border-amber-500/50",
+              requiresManager && uiStyle("border-l-2 border-amber-500/50", "border-l-2 border-warning/30"),
             )}
           >
-            <Crown className="h-3.5 w-3.5 text-amber-500" />
+            <Crown className={uiStyle("h-3.5 w-3.5 text-amber-500", "h-3.5 w-3.5 text-warning")} />
             <span className="font-medium">{titleCase(slug)}</span>
             <span className="text-xs text-muted-foreground">{translateInstant("teamCatalog.rootAgent")}</span>
           </li>
@@ -602,11 +601,13 @@ export function RequiredSkillsList({ skills }: { skills: CatalogTeamSkillRequire
             {skill.type}
           </Badge>
           {skill.resolved ? (
-            <Badge variant="outline" className="text-(length:--text-nano) text-emerald-600 dark:text-emerald-300 border-emerald-500/30">
-              {translateInstant("teamCatalog.resolved")}</Badge>
+            <Badge variant="outline" className={`text-(length:--text-nano) ${uiStyle("text-emerald-600 dark:text-emerald-300 border-emerald-500/30", "text-success border-success/30")}`}>
+              {translateInstant("teamCatalog.resolved")}
+            </Badge>
           ) : (
-            <Badge variant="outline" className="text-(length:--text-nano) text-amber-600 dark:text-amber-300 border-amber-500/30">
-              {translateInstant("teamCatalog.external")}</Badge>
+            <Badge variant="outline" className={`text-(length:--text-nano) ${uiStyle("text-amber-600 dark:text-amber-300 border-amber-500/30", "text-warning border-warning/30")}`}>
+              {translateInstant("teamCatalog.external")}
+            </Badge>
           )}
         </li>
       ))}
@@ -681,10 +682,10 @@ export function ExternalSourcesList({ sources }: { sources: CatalogTeamSourceRef
                 <span className="font-mono text-xs truncate">{source.ref}</span>
                 <span className="ml-auto text-(length:--text-micro)">
                   {code === "ok" && (
-                    <span className="text-emerald-600 dark:text-emerald-300">{translateInstant("teamCatalog.pinned")}</span>
+                    <span className={uiStyle("text-emerald-600 dark:text-emerald-300", "text-success")}>{translateInstant("teamCatalog.pinned")}</span>
                   )}
                   {code === "unpinned" && (
-                    <span className="text-amber-600 dark:text-amber-300">{translateInstant("teamCatalog.unpinned")}</span>
+                    <span className={uiStyle("text-amber-600 dark:text-amber-300", "text-warning")}>{translateInstant("teamCatalog.unpinned")}</span>
                   )}
                   {code === "unsupported_in_ui" && (
                     <span className="text-rose-600 dark:text-rose-300">{translateInstant("teamCatalog.unsupportedInBrowserInstall")}</span>
@@ -773,7 +774,7 @@ export function TeamDetailPane({
               {outOfDate && (
                 <Badge
                   variant="outline"
-                  className="gap-1 border-amber-500/40 bg-amber-500/10 text-(length:--text-nano) text-amber-600 dark:text-amber-300"
+                  className={uiStyle("gap-1 border-amber-500/40 bg-amber-500/10 text-(length:--text-nano) text-amber-600 dark:text-amber-300", "gap-1 border-warning/30 bg-warning-surface text-(length:--text-nano) text-warning")}
                 >
                   <ChevronUp className="h-3 w-3" /> {translateInstant("teamCatalog.updateAvailable")}</Badge>
               )}
@@ -791,7 +792,7 @@ export function TeamDetailPane({
               <TooltipTrigger asChild>
                 <span tabIndex={0}>{installButton}</span>
               </TooltipTrigger>
-              <TooltipContent>{translateInstant("teamCatalog.requiresInstallPermissions")}</TooltipContent>
+              <TooltipContent>Requires permission to create agents.</TooltipContent>
             </Tooltip>
           ) : (
             installButton
@@ -1117,11 +1118,10 @@ export function TeamInstallerDialog({
   const disabledAdapterTypes = useDisabledAdaptersSync({ enabled: open });
   const adapterRegistryLoaded = useAdapterRegistryLoaded({ enabled: open });
   const nativeRunnerAvailable = adapterRegistryLoaded && !disabledAdapterTypes.has("paperclip_runner");
-  const cloud = Boolean(useCloudInstance());
   const harnessPolicy = useCloudHarnessPolicy();
   const selectableAdapterTypes = useMemo(
-    () => listTeamInstallAdapterTypes(disabledAdapterTypes, adapterRegistryLoaded, cloud, harnessPolicy),
-    [adapterRegistryLoaded, disabledAdapterTypes, cloud, harnessPolicy],
+    () => listTeamInstallAdapterTypes(disabledAdapterTypes, adapterRegistryLoaded, harnessPolicy),
+    [adapterRegistryLoaded, disabledAdapterTypes, harnessPolicy],
   );
 
   // Step 1 — target manager
@@ -1191,20 +1191,20 @@ export function TeamInstallerDialog({
     for (const [slug, adapterType] of Object.entries(adapterOverrides)) {
       if (adapterType) {
         const source = previewResult?.portabilityPreview.manifest.agents.find(agent => agent.slug === slug);
-        const adapterConfig = source ? teamInstallSelectionConfig(source, adapterType, cloud, harnessPolicy) : {};
+        const adapterConfig = source ? teamInstallSelectionConfig(source, adapterType, harnessPolicy) : {};
         const resolvedAdapterType = resolveTeamInstallAdapterType(
           adapterType,
           selectableAdapterTypes,
-          { cloud, adapterConfig, harnessPolicy, nativeRunnerAvailable },
+          { adapterConfig, harnessPolicy, nativeRunnerAvailable },
         );
         if (!resolvedAdapterType) {
           throw new Error("Enable a legacy adapter before installing this team.");
         }
-        if (cloud && source?.adapterType === "paperclip_runner" && resolvedAdapterType === source.adapterType
+        if (harnessPolicy.restricted && source?.adapterType === "paperclip_runner" && resolvedAdapterType === source.adapterType
           && harnessPolicy.isCloudHarnessAllowed(source.adapterType, source.adapterConfig)) continue;
         overrides[slug] = {
           adapterType: resolvedAdapterType,
-          ...(cloud ? { adapterConfig: resolvedAdapterType === "paperclip_runner" ? { provider: "codex" } : {} } : {}),
+          ...(harnessPolicy.restricted ? { adapterConfig: resolvedAdapterType === "paperclip_runner" ? { provider: "codex" } : {} } : {}),
         };
       }
     }
@@ -1213,14 +1213,14 @@ export function TeamInstallerDialog({
       const adapterType = resolveTeamInstallAdapterType(
         agent.adapterType,
         selectableAdapterTypes,
-        { cloud, adapterConfig: agent.adapterConfig, harnessPolicy, nativeRunnerAvailable },
+        { adapterConfig: agent.adapterConfig, harnessPolicy, nativeRunnerAvailable },
       );
       if (!adapterType) {
         throw new Error("Enable a legacy adapter before installing this team.");
       }
-      if (adapterType !== agent.adapterType || (cloud && !harnessPolicy.isCloudHarnessAllowed(agent.adapterType, agent.adapterConfig))) {
+      if (adapterType !== agent.adapterType || !harnessPolicy.isCloudHarnessAllowed(agent.adapterType, agent.adapterConfig)) {
         overrides[agent.slug] = { adapterType,
-          ...(cloud ? { adapterConfig: adapterType === "paperclip_runner" ? { provider: "codex" } : {} } : {}),
+          ...(harnessPolicy.restricted ? { adapterConfig: adapterType === "paperclip_runner" ? { provider: "codex" } : {} } : {}),
         };
       }
     }
@@ -1297,7 +1297,7 @@ export function TeamInstallerDialog({
         !resolveTeamInstallAdapterType(
           adapterOverrides[agent.slug] ?? agent.adapterType,
           selectableAdapterTypes,
-          { cloud, adapterConfig: teamInstallSelectionConfig(agent, adapterOverrides[agent.slug], cloud, harnessPolicy), harnessPolicy, nativeRunnerAvailable },
+          { adapterConfig: teamInstallSelectionConfig(agent, adapterOverrides[agent.slug], harnessPolicy), harnessPolicy, nativeRunnerAvailable },
         ),
     ),
   );
@@ -1394,7 +1394,6 @@ export function TeamInstallerDialog({
                 onRename={(slug, name) => setNameOverrides((cur) => ({ ...cur, [slug]: name }))}
                 adapterOverrides={adapterOverrides}
                 selectableAdapterTypes={selectableAdapterTypes}
-                cloud={cloud}
                 harnessPolicy={harnessPolicy}
                 nativeRunnerAvailable={nativeRunnerAvailable}
                 onAdapterChange={(slug, adapterType) => setAdapterOverrides((cur) => ({ ...cur, [slug]: adapterType }))}
@@ -1526,7 +1525,7 @@ export function StepTargetManager({
   return (
     <div className="space-y-4">
       <div
-        className="rounded-md border border-blue-500/30 bg-blue-500/10 px-3 py-2.5 text-sm text-blue-700 dark:text-blue-300"
+        className={uiStyle("rounded-md border border-blue-500/30 bg-blue-500/10 px-3 py-2.5 text-sm text-blue-700 dark:text-blue-300", "rounded-md border border-info/30 bg-info-surface px-3 py-2.5 text-sm text-info")}
         id="target-manager-help"
       >
         {translateInstant("This team&apos;s root agents need a manager in your organization. Pick the agent who will become their parent. Internal team hierarchy is preserved.")}</div>
@@ -1536,7 +1535,7 @@ export function StepTargetManager({
         <ul className="rounded-md border border-border">
           {team.rootAgentSlugs.map((slug) => (
             <li key={slug} className="flex items-center gap-2 border-b border-border/60 px-3 py-2 text-sm last:border-b-0">
-              <Crown className="h-3.5 w-3.5 text-amber-500" />
+              <Crown className={uiStyle("h-3.5 w-3.5 text-amber-500", "h-3.5 w-3.5 text-warning")} />
               <span className="font-medium">{titleCase(slug)}</span>
               <Badge variant="ghost" className="ml-auto bg-accent text-(length:--text-micro) text-accent-foreground">
                 → ?
@@ -1564,7 +1563,7 @@ export function StepTargetManager({
                       <Users2 className="h-3.5 w-3.5 text-muted-foreground" />
                       <span className="font-medium">{agent.name}</span>
                       <span className="text-xs capitalize">{agent.role}</span>
-                      {targetManagerAgentId === agent.id && <Check className="ml-auto h-4 w-4 text-emerald-500" />}
+                      {targetManagerAgentId === agent.id && <Check className={uiStyle("ml-auto h-4 w-4 text-emerald-500", "ml-auto h-4 w-4 text-success")} />}
                     </div>
                   </CommandItem>
                 ))}
@@ -1605,8 +1604,10 @@ export function StepSourcePolicy({
   const hasUnsupported = external.some((s) => sourceWarningCode(s) === "unsupported_in_ui");
   return (
     <div className="space-y-4">
-      <div role="alert" className="rounded-md border border-amber-500/30 bg-amber-500/10 px-3 py-2.5 text-sm text-amber-700 dark:text-amber-300">
-        {translateInstant("This team references")}{" "}{external.length}{" "}{translateInstant("external source")}{external.length === 1 ? "" : "s"}{translateInstant(". Review each one and decide what to allow before continuing.")}</div>
+      <div role="alert" className={uiStyle("rounded-md border border-amber-500/30 bg-amber-500/10 px-3 py-2.5 text-sm text-amber-700 dark:text-amber-300", "rounded-md border border-warning/30 bg-warning-surface px-3 py-2.5 text-sm text-warning")}>
+        This team references {external.length} external source{external.length === 1 ? "" : "s"}.
+        Review each one and decide what to allow before continuing.
+      </div>
 
       <ul className="divide-y divide-border rounded-md border border-border">
         {external.map((source) => {
@@ -1630,8 +1631,8 @@ export function StepSourcePolicy({
                   code === "unsupported_in_ui"
                     ? "text-rose-600 dark:text-rose-300 border-rose-500/30"
                     : code === "unpinned"
-                      ? "text-amber-600 dark:text-amber-300 border-amber-500/30"
-                      : "text-emerald-600 dark:text-emerald-300 border-emerald-500/30",
+                      ? uiStyle("text-amber-600 dark:text-amber-300 border-amber-500/30", "text-warning border-warning/30")
+                      : uiStyle("text-emerald-600 dark:text-emerald-300 border-emerald-500/30", "text-success border-success/30"),
                 )}
               >
                 {source.type}
@@ -1696,10 +1697,10 @@ const SKILL_ACTION_META: Record<
   CatalogTeamSkillPreparation["action"],
   { label: string; tone: string }
 > = {
-  already_in_package: { label: "Bundled in package", tone: "text-emerald-600 dark:text-emerald-300 border-emerald-500/30" },
-  catalog_install_required: { label: "Will install from catalog", tone: "text-blue-600 dark:text-blue-300 border-blue-500/30" },
-  external_import_required: { label: "Will import from source", tone: "text-amber-600 dark:text-amber-300 border-amber-500/30" },
-  blocked: { get label() { return translateInstant("Blocked"); }, tone: "text-rose-600 dark:text-rose-300 border-rose-500/30" },
+  already_in_package: { label: "Bundled in package", tone: uiStyle("text-emerald-600 dark:text-emerald-300 border-emerald-500/30", "text-success border-success/30") },
+  catalog_install_required: { label: "Will install from catalog", tone: uiStyle("text-blue-600 dark:text-blue-300 border-blue-500/30", "text-info border-info/30") },
+  external_import_required: { label: "Will import from source", tone: uiStyle("text-amber-600 dark:text-amber-300 border-amber-500/30", "text-warning border-warning/30") },
+  blocked: { label: translateInstant("Blocked"), tone: "text-rose-600 dark:text-rose-300 border-rose-500/30" },
 };
 
 export function StepSkillPlan({
@@ -1715,8 +1716,10 @@ export function StepSkillPlan({
   // per-skill plan override, design §7 graceful degradation).
   return (
     <div className="space-y-4">
-      <div role="alert" className="rounded-md border border-blue-500/30 bg-blue-500/10 px-3 py-2.5 text-sm text-blue-700 dark:text-blue-300">
-        {translateInstant("teamCatalog.skillPlanHelp")}</div>
+      <div role="alert" className={uiStyle("rounded-md border border-blue-500/30 bg-blue-500/10 px-3 py-2.5 text-sm text-blue-700 dark:text-blue-300", "rounded-md border border-info/30 bg-info-surface px-3 py-2.5 text-sm text-info")}>
+        Before agents are imported, the catalog resolves the skills they depend on. This is the
+        resolution plan.
+      </div>
       <ul className="divide-y divide-border rounded-md border border-border">
         {(preparations ?? team.requiredSkills.map(toPreparation)).map((prep) => {
           const meta = SKILL_ACTION_META[prep.action];
@@ -1758,8 +1761,8 @@ function toPreparation(skill: CatalogTeamSkillRequirement): CatalogTeamSkillPrep
 }
 
 const PLAN_ACTION_TONE: Record<string, string> = {
-  create: "text-emerald-600 dark:text-emerald-300 border-emerald-500/30",
-  update: "text-amber-600 dark:text-amber-300 border-amber-500/30",
+  create: uiStyle("text-emerald-600 dark:text-emerald-300 border-emerald-500/30", "text-success border-success/30"),
+  update: uiStyle("text-amber-600 dark:text-amber-300 border-amber-500/30", "text-warning border-warning/30"),
   skip: "text-muted-foreground border-border",
 };
 
@@ -1812,7 +1815,6 @@ export function StepPreview({
   onRename,
   adapterOverrides,
   selectableAdapterTypes,
-  cloud = false,
   harnessPolicy = unrestrictedCloudHarnessPolicy,
   nativeRunnerAvailable = selectableAdapterTypes.includes("paperclip_runner"),
   onAdapterChange,
@@ -1832,7 +1834,6 @@ export function StepPreview({
   onRename: (slug: string, name: string) => void;
   adapterOverrides: Record<string, string>;
   selectableAdapterTypes: readonly string[];
-  cloud?: boolean;
   harnessPolicy?: CloudHarnessPolicy;
   nativeRunnerAvailable?: boolean;
   onAdapterChange: (slug: string, adapterType: string) => void;
@@ -1905,7 +1906,7 @@ export function StepPreview({
         </div>
       )}
       {result.warnings.length > 0 && (
-        <div className="rounded-md border border-amber-500/30 bg-amber-500/10 px-3 py-2.5 text-xs text-amber-700 dark:text-amber-300">
+        <div className={uiStyle("rounded-md border border-amber-500/30 bg-amber-500/10 px-3 py-2.5 text-xs text-amber-700 dark:text-amber-300", "rounded-md border border-warning/30 bg-warning-surface px-3 py-2.5 text-xs text-warning")}>
           <ul className="list-disc space-y-0.5 pl-4">
             {result.warnings.map((w, i) => <li key={i}>{w}</li>)}
           </ul>
@@ -1962,11 +1963,11 @@ export function StepPreview({
         <PreviewSection title={`Adapter selection · ${manifestAgents.length}`}>
           {manifestAgents.map((agent) => {
             const savedRunnerSelectable = agent.adapterType === "paperclip_runner" && nativeRunnerAvailable
-              && (!cloud || harnessPolicy.isCloudHarnessAllowed(agent.adapterType, agent.adapterConfig));
+              && harnessPolicy.isCloudHarnessAllowed(agent.adapterType, agent.adapterConfig);
             const selected = resolveTeamInstallAdapterType(
               adapterOverrides[agent.slug] ?? agent.adapterType,
               selectableAdapterTypes,
-              { cloud, adapterConfig: teamInstallSelectionConfig(agent, adapterOverrides[agent.slug], cloud, harnessPolicy), harnessPolicy, nativeRunnerAvailable },
+              { adapterConfig: teamInstallSelectionConfig(agent, adapterOverrides[agent.slug], harnessPolicy), harnessPolicy, nativeRunnerAvailable },
             );
             return (
               <li key={agent.slug} className="flex items-center gap-2 px-3 py-2 text-sm">
@@ -2102,9 +2103,9 @@ export function ApplyProgress({ team }: { team: CatalogTeam }) {
 function ResultRow({ label, count }: { label: string; count: number }) {
   return (
     <li className="flex items-center gap-2.5 py-1.5 text-sm">
-      <CheckCircle2 className="h-4 w-4 text-emerald-500" />
+      <CheckCircle2 className={uiStyle("h-4 w-4 text-emerald-500", "h-4 w-4 text-success")} />
       <span>{label}</span>
-      <span className="ml-auto font-mono tabular-nums text-muted-foreground">{count}</span>
+      <span className="count-badge ml-auto font-mono tabular-nums text-muted-foreground">{count}</span>
     </li>
   );
 }
@@ -2127,7 +2128,7 @@ export function ApplySuccess({
   return (
     <div className="space-y-4 py-2">
       <div className="flex items-center gap-2">
-        <CheckCircle2 className="h-6 w-6 text-emerald-500" />
+        <CheckCircle2 className={uiStyle("h-6 w-6 text-emerald-500", "h-6 w-6 text-success")} />
         <p className="text-base font-semibold">{translateInstant("teamCatalog.teamInstalled")}</p>
       </div>
       <p className="text-sm text-muted-foreground">
@@ -2140,7 +2141,7 @@ export function ApplySuccess({
         </ul>
       )}
       {warnings.length > 0 && (
-        <div className="rounded-md border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-700 dark:text-amber-300">
+        <div className={uiStyle("rounded-md border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-700 dark:text-amber-300", "rounded-md border border-warning/30 bg-warning-surface px-3 py-2 text-xs text-warning")}>
           <ul className="list-disc space-y-0.5 pl-4">
             {warnings.map((w, i) => <li key={i}>{w}</li>)}
           </ul>
@@ -2196,7 +2197,7 @@ export function TeamRow({
             <TooltipTrigger asChild>
               <span
                 aria-label={translateInstant("teamCatalog.updateAvailable")}
-                className="inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full border border-amber-500/40 bg-amber-500/10 text-amber-600 dark:text-amber-300"
+                className={`inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full border ${uiStyle("border-amber-500/40 bg-amber-500/10 text-amber-600 dark:text-amber-300", "border-warning/30 bg-warning-surface text-warning")}`}
               >
                 <ChevronUp className="h-3 w-3" />
               </span>
@@ -2207,7 +2208,7 @@ export function TeamRow({
         {risk !== "safe" && (
           <Tooltip>
             <TooltipTrigger asChild>
-              <AlertTriangle className={cn("ml-auto h-3.5 w-3.5", risk === "blocked" ? "text-rose-500" : "text-amber-500")} />
+              <AlertTriangle className={cn("ml-auto h-3.5 w-3.5", risk === "blocked" ? "text-rose-500" : uiStyle("text-amber-500", "text-warning"))} />
             </TooltipTrigger>
             <TooltipContent>{translateInstant("teamCatalog.hasExternalSources")}</TooltipContent>
           </Tooltip>
@@ -2443,17 +2444,21 @@ export function TeamCatalog() {
   return (
     <div className="flex h-full flex-col">
       {/* Toolbar */}
-      <div className="flex flex-wrap items-center gap-2 border-b border-border px-5 py-3">
+      <div data-canonical-toolbar="teams" role="toolbar" aria-label="Teams controls" className="flex flex-wrap items-center gap-2 border-b border-border px-5 py-3">
         <h1 className="text-lg font-semibold">{translateInstant("teamCatalog.title")}</h1>
-        <div className="relative">
-          <Search className="absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
-          <Input
-            value={q}
-            onChange={(e) => setFilterParam("search", e.target.value)}
-            placeholder={translateInstant("teamCatalog.searchTeams")}
-            className="h-8 w-56 pl-8"
-          />
-        </div>
+        {uiRefresh ? (
+          <ToolbarSearch query={q} onQueryChange={value => setFilterParam("search", value)} label="Search teams" placeholder="Search teams" />
+        ) : (
+          <div className="relative">
+            <Search className="absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
+            <Input
+              value={q}
+              onChange={(e) => setFilterParam("search", e.target.value)}
+              placeholder="Search teams"
+              className="h-8 w-56 pl-8"
+            />
+          </div>
+        )}
 
         <DropdownMenu>
           <DropdownMenuTrigger asChild>

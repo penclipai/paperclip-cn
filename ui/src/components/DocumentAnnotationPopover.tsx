@@ -26,11 +26,12 @@ export interface DocumentAnnotationPopoverProps {
   newCommentDisabled?: boolean;
   agentMap?: ReadonlyMap<string, Pick<Agent, "id" | "name"> & Partial<Pick<Agent, "icon">>>;
   userProfileMap?: ReadonlyMap<string, CompanyUserProfile>;
+  annotationLinkPathname?: string;
 }
 
 export function DocumentAnnotationPopover(props: DocumentAnnotationPopoverProps) {
   useTranslation();
-  const copyAnnotationLink = useCopyAnnotationLink();
+  const copyAnnotationLink = useCopyAnnotationLink(props.annotationLinkPathname);
   const cardRef = useRef<HTMLDivElement | null>(null);
   const composerRef = useRef<HTMLTextAreaElement | null>(null);
   const [composer, setComposer] = useState("");

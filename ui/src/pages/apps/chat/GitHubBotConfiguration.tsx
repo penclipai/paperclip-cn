@@ -5,7 +5,9 @@ import { useEffect, useId, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { QueryErrorState, useQueryView } from "@/components/QueryView";
 import {
+  DEFAULT_GITHUB_REVIEW_CHECK_NAME,
   GITHUB_REVIEW_EVENTS,
+  resolveGitHubReviewCheckName,
   type GitHubChatConfiguration,
   type GitHubReviewPolicy,
   type GitHubAllowedPerson,
@@ -43,7 +45,7 @@ import {
 import { GitHubSettingsDisclosure } from "./GitHubSettingsDisclosure";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import { MarkdownEditor } from "@/components/MarkdownEditor";
+import { LazyMarkdownEditor as MarkdownEditor } from "@/components/LazyMarkdownEditor";
 import { Label } from "@/components/ui/label";
 import { ToggleSwitch } from "@/components/ui/toggle-switch";
 import { Link } from "@/lib/router";
@@ -173,15 +175,18 @@ function GitHubPassingScore({
   onValidityChange,
   text: controlledText,
   onTextChange,
+  checkName,
 }: {
   text?: string;
   onTextChange?: (text: string) => void;
   value: GitHubReviewPolicy["ratingThreshold"];
   onChange: (value: GitHubReviewPolicy["ratingThreshold"]) => void;
   onValidityChange?: (valid: boolean) => void;
+  checkName?: string;
 }) {
   useTranslation();
   const id = useId();
+  const effectiveCheckName = resolveGitHubReviewCheckName(checkName);
   const [localText, setLocalText] = useState(String(value ?? 5));
   const text = controlledText ?? localText;
   const setText = onTextChange ?? setLocalText;
@@ -253,11 +258,8 @@ function GitHubPassingScore({
           : "Paperclip passes the check when a complete review of the latest commit meets this score. Lower scores fail. This does not approve the PR."}
       </p>
       <p className="text-xs text-muted-foreground">
-        {translateInstant("To block merging, require the")}{" "}
-        <strong>Paperclip Review</strong>{" "}
-        {translateInstant("check from this App in your GitHub branch rules.")}{" "}
-        <a
-          className="underline hover:text-foreground"
+        To block merging, require the <strong>{effectiveCheckName}</strong> check from this App in your GitHub branch rules.{" "}
+        <a className="underline hover:text-foreground"
           href="https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/creating-rulesets-for-a-repository"
           target="_blank"
           rel="noreferrer"
@@ -572,13 +574,28 @@ export function GitHubPolicyEditor({
             onChange={(value) => set("publishInline", value)}
           />
         </div>
-        <GitHubPassingScore
-          value={policy.ratingThreshold}
-          text={scoreText}
-          onTextChange={onScoreTextChange}
-          onChange={(value) => set("ratingThreshold", value)}
-          onValidityChange={onValidityChange}
-        />
+        <div className="space-y-2 py-2">
+          <Label htmlFor={`${id}-github-check-name`}>Check name</Label>
+          <Input
+            id={`${id}-github-check-name`}
+            className="max-w-sm"
+            maxLength={100}
+            placeholder={DEFAULT_GITHUB_REVIEW_CHECK_NAME}
+            value={policy.checkName ?? ""}
+            onChange={(event) => {
+              const next = event.target.value;
+              set("checkName", next ? next : undefined);
+            }}
+          />
+          <p className="text-xs text-muted-foreground">
+            Shown in GitHub’s PR checks list. Leave blank to use{" "}
+            <strong>{DEFAULT_GITHUB_REVIEW_CHECK_NAME}</strong>. Use a distinct
+            name when multiple review bots run on the same repository.
+          </p>
+        </div>
+        <GitHubPassingScore value={policy.ratingThreshold} text={scoreText} onTextChange={onScoreTextChange}
+          checkName={policy.checkName}
+          onChange={(value) => set("ratingThreshold", value)} onValidityChange={onValidityChange} />
       </section>
       <div className="divide-y divide-border">
         <GitHubSettingsDisclosure title={translateInstant("Ignored files")}>

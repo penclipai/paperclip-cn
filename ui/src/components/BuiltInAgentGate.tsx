@@ -143,15 +143,8 @@ export function BuiltInAgentGate({
     return (
       <EmptyState
         icon={Clock3}
-        title={t("builtInAgents.gate.pendingApprovalTitle", {
-          defaultValue: "{{name}} is pending approval",
-          name: displayName,
-        })}
-        message={t("builtInAgents.gate.pendingApprovalMessage", {
-          defaultValue:
-            "{{feature}} will be available after the board approves this built-in agent hire.",
-          feature: label,
-        })}
+        title={`${state.definition.displayName} is pending approval`}
+        message={`${label} will be available after a user approves this hire.`}
       />
     );
   }

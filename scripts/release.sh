@@ -393,6 +393,7 @@ preview_publish_payloads() {
           cat "$command_log"
           exit 1
         fi
+        cd "$REPO_ROOT"
         rm -rf "$publish_dir"
       else
         if pnpm publish --dry-run --no-git-checks --tag "$DIST_TAG" >"$command_log" 2>&1; then
@@ -450,15 +451,18 @@ else
       "$pkg_version" \
       "$publish_tool"; then
       if [ "$publish_tool" = "npm" ]; then
+        cd "$REPO_ROOT"
         rm -rf "$publish_dir"
       fi
       release_fail "stopping release: npm did not accept the publish of ${pkg_name}@${pkg_version}"
     fi
     if [ "$publish_tool" = "npm" ]; then
+      cd "$REPO_ROOT"
       rm -rf "$publish_dir"
     fi
     release_info "    ✓ npm accepted the publish"
   done <<< "$VERSIONED_PACKAGE_INFO"
+  cd "$REPO_ROOT"
   release_info "  ✓ npm accepted every package publish under dist-tag $DIST_TAG"
   if [ "$defer_registry_confirmation" = false ]; then
     release_info "  Waiting for registry visibility of all packages concurrently..."

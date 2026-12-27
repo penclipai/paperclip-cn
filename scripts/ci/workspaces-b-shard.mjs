@@ -1,28 +1,29 @@
 // Duration-weighted project sharding for `general-workspaces-b`.
 // Measured weights (ms, batched multi-project Vitest run on 4-core runners):
-// `@paperclipai/adapter-utils` (~2,146 tests, ~135s) dominates the 17-project
+// `@penclipai/adapter-utils` (~2,146 tests, ~135s) dominates the 17-project
 // lane and equals the combined batched runtime of the remaining 16 packages
 // (~133s), so a 2-shard LPT split naturally balances ~2.2m per shard.
 export const DEFAULT_WORKSPACE_PROJECT_WEIGHT_MS = 10_000;
 
 export const WORKSPACES_B_PROJECT_DURATIONS_MS = Object.freeze({
-  "@paperclipai/adapter-utils": 135_000,
-  "@paperclipai/plugin-daytona": 34_000,
-  "@paperclipai/adapter-claude-local": 20_000,
-  "@paperclipai/adapter-codex-local": 17_500,
-  "@paperclipai/adapter-gemini-local": 8_800,
-  "@paperclipai/hermes-paperclip-adapter": 7_900,
-  "@paperclipai/adapter-grok-local": 7_400,
-  "@paperclipai/shared": 6_500,
-  "@paperclipai/plugin-sdk": 6_000,
-  "@paperclipai/adapter-opencode-local": 5_100,
-  "@paperclipai/adapter-kimi-local": 5_000,
-  "@paperclipai/adapter-openclaw-gateway": 4_100,
-  "@paperclipai/adapter-cursor-local": 4_000,
-  "@paperclipai/adapter-pi-local": 2_300,
-  "@paperclipai/adapter-cursor-cloud": 2_300,
-  "@paperclipai/skills-catalog": 1_600,
-  "@paperclipai/create-paperclip-plugin": 700,
+  "@penclipai/adapter-utils": 135_000,
+  "@penclipai/plugin-daytona": 34_000,
+  "@penclipai/adapter-claude-local": 20_000,
+  "@penclipai/adapter-codex-local": 17_500,
+  "@penclipai/adapter-gemini-local": 8_800,
+  "@penclipai/hermes-paperclip-adapter": 7_900,
+  "@penclipai/adapter-grok-local": 7_400,
+  "@penclipai/shared": 6_500,
+  "@penclipai/plugin-sdk": 6_000,
+  "@penclipai/adapter-opencode-local": 5_100,
+  "@penclipai/adapter-kimi-local": 5_000,
+  "@penclipai/adapter-openclaw-gateway": 4_100,
+  "@penclipai/adapter-cursor-local": 4_000,
+  "@penclipai/adapter-pi-local": 2_300,
+  "@penclipai/adapter-cursor-cloud": 2_300,
+  "@penclipai/skills-catalog": 1_600,
+  "@penclipai/routines-catalog": 1_000,
+  "@penclipai/create-paperclip-plugin": 700,
 });
 
 function projectWeight(project, weights) {

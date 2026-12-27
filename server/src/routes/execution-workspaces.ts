@@ -1,5 +1,6 @@
-import { notifyStatusCardIssueChange } from "../services/status-card-notifications.js";
+import { withoutServerEnvironmentMarker } from "@penclipai/adapter-utils/remote-command-environment";
 import { removePluginWorkspace } from "../services/plugin-workspaces.js";
+import { assertSupportSessionMayMintCredentials, withoutGoogleOperationsForSupportSession } from "../services/cloud-support-session.js";
 import { canActorReadWorkspaceOperation } from "../services/heartbeat-run-privacy.js";
 import { canActorReadExecutionWorkspace, executionWorkspaceReadSqlCondition } from "../services/authorization.js";
 import { spawn } from "node:child_process";
@@ -40,6 +41,11 @@ import {
 } from "../services/index.js";
 import { mergeExecutionWorkspaceConfig, readExecutionWorkspaceConfig } from "../services/execution-workspaces.js";
 import { parseProjectExecutionWorkspacePolicy } from "../services/execution-workspace-policy.js";
+import { instanceSettingsService } from "../services/instance-settings.js";
+import {
+  assertManagedSandboxAllowsHostWorkspaceCommand,
+  assertManagedSandboxAllowsHostWorkspaceFolder,
+} from "../services/managed-sandbox-host-floor.js";
 import { readProjectWorkspaceRuntimeConfig } from "../services/project-workspace-runtime-config.js";
 import {
   buildWorkspaceRuntimeDesiredStatePatch,
@@ -98,6 +104,7 @@ export function executionWorkspaceRoutes(db: Db, opts: { pluginWorkerManager?: P
   const svc = executionWorkspaceService(db, { pluginWorkerManager: opts.pluginWorkerManager,
     destroyRemoteWorkspaceLease: input => environmentRuntime.destroyRemoteWorkspaceLease(input) });
   const access = accessService(db);
+  const instanceSettings = instanceSettingsService(db);
   const workspaceOperationsSvc = workspaceOperationService(db);
   const runtimeLeases = workspaceRuntimeLeaseService(db);
   const heartbeat = heartbeatService(db, {
@@ -132,10 +139,29 @@ export function executionWorkspaceRoutes(db: Db, opts: { pluginWorkerManager?: P
     return false;
   }
 
+  async function resolveExecutionWorkspaceReadCondition(req: Request, res: Response, companyId: string) {
+    const [decisionResult, readConditionResult] = await Promise.allSettled([
+      access.decide({
+        actor: req.actor,
+        action: "company_scope:read",
+        resource: { type: "company", companyId },
+      }),
+      executionWorkspaceReadSqlCondition(db, req.actor),
+    ]);
+    if (decisionResult.status === "rejected") throw decisionResult.reason;
+    if (!decisionResult.value.allowed) {
+      res.status(403).json({ error: "Execution workspaces are outside this actor's authorization boundary" });
+      return null;
+    }
+    if (readConditionResult.status === "rejected") throw readConditionResult.reason;
+    return readConditionResult.value;
+  }
+
   router.get("/companies/:companyId/execution-workspaces", async (req, res) => {
     const companyId = req.params.companyId as string;
     assertCompanyAccess(req, companyId);
-    if (!(await assertExecutionWorkspaceReadAllowed(req, res, companyId))) return;
+    const readCondition = await resolveExecutionWorkspaceReadCondition(req, res, companyId);
+    if (!readCondition) return;
     let ids: string[] | undefined;
     if (req.query.ids !== undefined) {
       const parsedIds = executionWorkspaceSummaryIdsQuerySchema.safeParse(req.query.ids);
@@ -147,7 +173,7 @@ export function executionWorkspaceRoutes(db: Db, opts: { pluginWorkerManager?: P
     }
     const filters = {
       ids,
-      readCondition: await executionWorkspaceReadSqlCondition(db, req.actor),
+      readCondition,
       projectId: req.query.projectId as string | undefined,
       projectWorkspaceId: req.query.projectWorkspaceId as string | undefined,
       issueId: req.query.issueId as string | undefined,
@@ -173,7 +199,8 @@ export function executionWorkspaceRoutes(db: Db, opts: { pluginWorkerManager?: P
   router.get("/companies/:companyId/workspace-overview", async (req, res) => {
     const companyId = req.params.companyId as string;
     assertCompanyAccess(req, companyId);
-    if (!(await assertExecutionWorkspaceReadAllowed(req, res, companyId))) return;
+    const readCondition = await resolveExecutionWorkspaceReadCondition(req, res, companyId);
+    if (!readCondition) return;
 
     const parsed = workspaceOverviewQuerySchema.safeParse(req.query);
     if (!parsed.success) {
@@ -184,7 +211,7 @@ export function executionWorkspaceRoutes(db: Db, opts: { pluginWorkerManager?: P
       return;
     }
 
-    const overview = await svc.listOverview(companyId, parsed.data, await executionWorkspaceReadSqlCondition(db, req.actor));
+    const overview = await svc.listOverview(companyId, parsed.data, readCondition);
     res.json(overview);
   });
 
@@ -222,6 +249,7 @@ export function executionWorkspaceRoutes(db: Db, opts: { pluginWorkerManager?: P
   router.post("/execution-workspaces/:id/login-handoff", async (req, res) => {
     const id = req.params.id as string;
     assertBoard(req);
+    assertSupportSessionMayMintCredentials(req.actor);
     const workspace = await getAccessibleResource(req, res, svc.getById(id), "Execution workspace not found");
     if (!workspace) return;
     if (!(await assertWorkspacePrivacy(req, res, workspace.id))) return;
@@ -299,12 +327,12 @@ export function executionWorkspaceRoutes(db: Db, opts: { pluginWorkerManager?: P
     if (!workspace) return;
     if (!(await assertWorkspacePrivacy(req, res, workspace.id))) return;
     if (!(await assertExecutionWorkspaceReadAllowed(req, res, workspace.companyId))) return;
-    const operations = await workspaceOperationsSvc.listForExecutionWorkspace(id);
+    const operations = await workspaceOperationsSvc.listForExecutionWorkspace(id, workspace.companyId);
     const visibleOperations = [];
     for (const operation of operations) {
       if (await canActorReadWorkspaceOperation(db, access, req.actor, operation)) visibleOperations.push(operation);
     }
-    res.json(visibleOperations);
+    res.json(await withoutGoogleOperationsForSupportSession(db, req.actor, workspace.companyId, visibleOperations));
   });
 
   async function handleExecutionWorkspaceRuntimeCommand(req: Request, res: Response) {
@@ -329,6 +357,7 @@ export function executionWorkspaceRoutes(db: Db, opts: { pluginWorkerManager?: P
       throw unprocessable("Workspace commands are not supported for remote workspaces yet. Run the command through an agent task.",
         { code: "remote_workspace_runtime_commands_unsupported" });
     }
+    await assertManagedSandboxAllowsHostWorkspaceCommand(instanceSettings, action);
 
     const workspaceCwd = existing.cwd;
     if (!workspaceCwd) {
@@ -494,6 +523,7 @@ export function executionWorkspaceRoutes(db: Db, opts: { pluginWorkerManager?: P
     // precede it. Invalid manifest diagnostics must fail before any operation or service
     // mutation, not merely before the reseed child process is spawned.
     await workspaceOperationsSvc.assertRuntimeControlAvailable({
+      companyId: existing.companyId,
       executionWorkspaceId: existing.id,
       action,
     });
@@ -579,7 +609,11 @@ export function executionWorkspaceRoutes(db: Db, opts: { pluginWorkerManager?: P
             leaseClaimResult = await runtimeLeases.claim({ companyId: existing.companyId,
               executionWorkspaceId: existing.id, action, owner: authorization });
           }
-          await workspaceOperationsSvc.assertRuntimeControlAvailable({ executionWorkspaceId: existing.id, action });
+          await workspaceOperationsSvc.assertRuntimeControlAvailable({
+            companyId: existing.companyId,
+            executionWorkspaceId: existing.id,
+            action,
+          });
           // Migration uses this lifecycle fence and refuses every running operation.
           // Publish before unlocking; host I/O starts only after the row is visible.
           await publish();
@@ -641,7 +675,7 @@ export function executionWorkspaceRoutes(db: Db, opts: { pluginWorkerManager?: P
               : null,
             agent: {
               id: actor.agentId ?? null,
-              name: actor.actorType === "user" ? "Board" : "Agent",
+              name: actor.actorType === "user" ? "User" : "Agent",
               companyId: existing.companyId,
             },
             recorder,
@@ -658,7 +692,7 @@ export function executionWorkspaceRoutes(db: Db, opts: { pluginWorkerManager?: P
           return await runWorkspaceJobForControl({
             actor: {
               id: actor.agentId ?? null,
-              name: actor.actorType === "user" ? "Board" : "Agent",
+              name: actor.actorType === "user" ? "User" : "Agent",
               companyId: existing.companyId,
             },
             issue: existing.sourceIssueId
@@ -773,7 +807,7 @@ export function executionWorkspaceRoutes(db: Db, opts: { pluginWorkerManager?: P
             ], {
               cwd: baseWorkspaceCwd,
               env: {
-                ...process.env,
+                ...withoutServerEnvironmentMarker(process.env),
                 PAPERCLIP_SEED_EXPECTED_COMPANY_ID: existing.companyId,
                 PAPERCLIP_WORKSPACE_BASE_CWD: baseWorkspaceCwd,
                 PAPERCLIP_PROJECT_WORKSPACE_ID: existing.projectWorkspaceId ?? "",
@@ -890,7 +924,7 @@ export function executionWorkspaceRoutes(db: Db, opts: { pluginWorkerManager?: P
                 db,
                 actor: {
                   id: actor.agentId ?? null,
-                  name: actor.actorType === "user" ? "Board" : "Agent",
+                  name: actor.actorType === "user" ? "User" : "Agent",
                   companyId: existing.companyId,
                 },
                 issue: existing.sourceIssueId
@@ -948,7 +982,7 @@ export function executionWorkspaceRoutes(db: Db, opts: { pluginWorkerManager?: P
               db,
               actor: {
                 id: actor.agentId ?? null,
-                name: actor.actorType === "user" ? "Board" : "Agent",
+                name: actor.actorType === "user" ? "User" : "Agent",
                 companyId: existing.companyId,
               },
               issue: existing.sourceIssueId
@@ -1206,6 +1240,7 @@ export function executionWorkspaceRoutes(db: Db, opts: { pluginWorkerManager?: P
         metadata: req.body.metadata,
       }),
     );
+    await assertManagedSandboxAllowsHostWorkspaceFolder(instanceSettings, req.body);
     const patch: Record<string, unknown> = {
       ...(req.body.name === undefined ? {} : { name: req.body.name }),
       ...(req.body.cwd === undefined ? {} : { cwd: req.body.cwd }),
@@ -1283,7 +1318,6 @@ export function executionWorkspaceRoutes(db: Db, opts: { pluginWorkerManager?: P
 
       if (existing.mode === "shared_workspace") {
         await db.transaction(async tx => {
-          await notifyStatusCardIssueChange(tx, existing.companyId);
           await tx
           .update(issues)
           .set({

@@ -1,3 +1,4 @@
+import { uiStyle } from "@/lib/ui-refresh";
 import { configFieldsForSection } from "../config-sections";
 import { translateInstant } from "@/i18n";
 import { useTranslation } from "react-i18next";
@@ -15,7 +16,7 @@ import {
 } from "../runtime-json-fields";
 
 const inputClass =
-  "w-full rounded-md border border-border px-2.5 py-1.5 bg-transparent outline-none text-sm font-mono placeholder:text-muted-foreground/40";
+  `w-full rounded-md border ${uiStyle("border-border px-2.5 py-1.5 bg-transparent outline-none text-sm font-mono placeholder:text-muted-foreground/40", "field-outline px-2.5 py-1.5 bg-transparent text-sm font-mono")}`;
 
 function HeadersJsonTextarea({
   isCreate,

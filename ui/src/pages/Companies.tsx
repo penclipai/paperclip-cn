@@ -1,12 +1,16 @@
 import { translateInstant } from "@/i18n";
 import { useTranslation } from "react-i18next";
+import { uiStyle } from "@/lib/ui-refresh";
 import { useState, useEffect } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCompany } from "../context/CompanyContext";
 import { useDialogActions } from "../context/DialogContext";
 import { useBreadcrumbs } from "../context/BreadcrumbContext";
 import { useCloudInstance } from "../hooks/useCloudInstance";
+import { useCompanyLifecycleAccess } from "../hooks/useCompanyLifecycleAccess";
+import { usePageContentReady } from "../hooks/usePageContentReady";
 import { companiesApi } from "../api/companies";
+import { describeError } from "@/api/errors";
 import { queryKeys } from "../lib/queryKeys";
 import { QueryErrorState } from "../components/QueryView";
 import { formatCents, relativeTime } from "../lib/utils";
@@ -51,11 +55,14 @@ export function Companies() {
   // A cloud stack holds exactly one company; creating another is a 403 floor
   // server-side, so the wizard entry point is hidden rather than dead-ending.
   const isCloud = Boolean(useCloudInstance());
+  const lifecycleAccess = useCompanyLifecycleAccess();
 
   const { data: stats } = useQuery({
     queryKey: queryKeys.companies.stats,
     queryFn: () => companiesApi.stats(),
   });
+
+  usePageContentReady(!loading);
 
   // Inline edit state
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -144,6 +151,10 @@ export function Companies() {
           const selected = company.id === selectedCompanyId;
           const isEditing = editingId === company.id;
           const isConfirmingDelete = confirmDeleteId === company.id;
+          const { canArchive, canDelete } = lifecycleAccess.accessFor(company.id);
+          const actionError = deleteMutation.variables === company.id && deleteMutation.error
+            ? deleteMutation.error
+            : unarchiveMutation.variables === company.id ? unarchiveMutation.error : null;
           const companyStats = stats?.[company.id];
           const agentCount = companyStats?.agentCount ?? 0;
           const issueCount = companyStats?.issueCount ?? 0;
@@ -198,7 +209,7 @@ export function Companies() {
                         onClick={saveEdit}
                         disabled={editMutation.isPending}
                       >
-                        <Check className="h-3.5 w-3.5 text-green-500" />
+                        <Check className={uiStyle("h-3.5 w-3.5 text-green-500", "h-3.5 w-3.5 text-success")} />
                       </Button>
                       <Button
                         variant="ghost"
@@ -217,9 +228,9 @@ export function Companies() {
                         variant="ghost"
                         className={`text-(length:--text-micro) ${
                           company.status === "active"
-                            ? "bg-green-500/10 text-green-600 dark:text-green-400"
+                            ? uiStyle("bg-green-500/10 text-green-600 dark:text-green-400", "bg-success-surface text-success")
                             : company.status === "paused"
-                              ? "bg-yellow-500/10 text-yellow-600 dark:text-yellow-400"
+                              ? uiStyle("bg-yellow-500/10 text-yellow-600 dark:text-yellow-400", "bg-warning-surface text-warning")
                               : "bg-muted text-muted-foreground"
                         }`}
                       >
@@ -264,7 +275,7 @@ export function Companies() {
                         <Pencil className="h-3.5 w-3.5" />
                         {translateInstant("Rename")}
                       </DropdownMenuItem>
-                      {company.status === "archived" && (
+                      {company.status === "archived" && canArchive && (
                         <DropdownMenuItem
                           disabled={unarchiveMutation.isPending}
                           onClick={() => unarchiveMutation.mutate(company.id)}
@@ -273,14 +284,18 @@ export function Companies() {
                           {translateInstant("common.unarchive")}
                         </DropdownMenuItem>
                       )}
-                      <DropdownMenuSeparator />
-                      <DropdownMenuItem
-                        variant="destructive"
-                        onClick={() => setConfirmDeleteId(company.id)}
-                      >
-                        <Trash2 className="h-3.5 w-3.5" />
-                        {translateInstant("Delete Organization")}
-                      </DropdownMenuItem>
+                      {canDelete && (
+                        <>
+                          <DropdownMenuSeparator />
+                          <DropdownMenuItem
+                            variant="destructive"
+                            onClick={() => setConfirmDeleteId(company.id)}
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                            {translateInstant("Delete Organization")}
+                          </DropdownMenuItem>
+                        </>
+                      )}
                     </DropdownMenuContent>
                   </DropdownMenu>
                 </div>
@@ -364,6 +379,11 @@ export function Companies() {
                     </Button>
                   </div>
                 </div>
+              )}
+              {actionError && (
+                <p role="alert" className="mt-3 text-sm text-destructive">
+                  {describeError(actionError).body}
+                </p>
               )}
             </Card>
           );

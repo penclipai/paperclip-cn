@@ -109,6 +109,11 @@
     "zh-CN": "未回答的问题",
     "reviewedEnglishHash": "a36c3c6b4b6b799623b5131974e7e2e14c6cb95e7382f8bb72ccc981b4f87d1b"
   },
+  "Unarchive": {
+    "en": "Unarchive",
+    "zh-CN": "取消归档",
+    "reviewedEnglishHash": "f565318d124534cfe0a7630d518f548cd339e464f48d50eda453abd3728ac2a7"
+  },
   "Unassigned": {
     "en": "Unassigned",
     "zh-CN": "未分配",

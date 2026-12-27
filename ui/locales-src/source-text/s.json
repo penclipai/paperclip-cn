@@ -1389,6 +1389,11 @@
     "zh-CN": "设置文档",
     "reviewedEnglishHash": "4a0963870da1f18178f314ab8470cde0fbd8a6538fb07d95658b86c418518175"
   },
+  "Setup incomplete": {
+    "en": "Setup incomplete",
+    "zh-CN": "设置未完成",
+    "reviewedEnglishHash": "167fc0f362b761dd1b1fba80061e86a53cbc176431fa7f31a011e53edc76c15d"
+  },
   "Setup is complete. Taking you to onboarding to create your first organization...": {
     "en": "Setup is complete. Taking you to onboarding to create your first organization...",
     "zh-CN": "设置已完成。正在引导您创建您的第一个组织...",

@@ -599,10 +599,30 @@
     "zh-CN": "提供商触发了速率限制。请稍后再试。",
     "reviewedEnglishHash": "af0606d7c9b59b5a9d363268beb58fbbe994eefb2490f43d7690e59a1f92f788"
   },
+  "The provider rate-limited automatic sign-in setup. Wait a moment and try again.": {
+    "en": "The provider rate-limited automatic sign-in setup. Wait a moment and try again.",
+    "zh-CN": "提供商限制了自动登录设置的请求频率。请稍等片刻后重试。",
+    "reviewedEnglishHash": "dae9f7d0661475d5b41ae4efa258dac0d75c9c3cc578d6708e13e42ceca68534"
+  },
+  "The provider refused Paperclip’s automatic sign-in setup. Ask the provider to allowlist Paperclip’s callback URL, or use your own OAuth client ID.": {
+    "en": "The provider refused Paperclip’s automatic sign-in setup. Ask the provider to allowlist Paperclip’s callback URL, or use your own OAuth client ID.",
+    "zh-CN": "提供商拒绝了 Paperclip 的自动登录设置。请联系提供商将 Paperclip 回调 URL 加入白名单，或使用您自己的 OAuth 客户端 ID。",
+    "reviewedEnglishHash": "a523fbfe5cbb7ec676ef473fc32ce55811186da2bb9f04b96e738bad5f4f2c14"
+  },
   "The provider rejected the connection. Reconnect it and try again.": {
     "en": "The provider rejected the connection. Reconnect it and try again.",
     "zh-CN": "提供商拒绝了该连接。请重新连接后再试。",
     "reviewedEnglishHash": "aead469fb416a87dc41bb6a7cde0654bdec46c60b8f6a0607b8a59336dd17368"
+  },
+  "The provider reported a temporary error during automatic sign-in setup. Try again shortly.": {
+    "en": "The provider reported a temporary error during automatic sign-in setup. Try again shortly.",
+    "zh-CN": "提供商在自动登录设置期间返回了临时错误。请稍后重试。",
+    "reviewedEnglishHash": "114bcae52ff2dbbd093ac78e356a0361663fa742f02f474ebc041462ab2ae5c4"
+  },
+  "The provider returned an invalid response during automatic sign-in setup. Try again or use your own OAuth client ID.": {
+    "en": "The provider returned an invalid response during automatic sign-in setup. Try again or use your own OAuth client ID.",
+    "zh-CN": "提供商在自动登录设置期间返回了无效响应。请重试或使用您自己的 OAuth 客户端 ID。",
+    "reviewedEnglishHash": "d17a75e7fa89c0078b33221eab35cd0c421bfd42aab2716b54d7087faf2d70cc"
   },
   "The qualified AgentCore profile retains short-term Memory events for exactly 90 days.": {
     "en": "The qualified AgentCore profile retains short-term Memory events for exactly 90 days.",
@@ -653,6 +673,11 @@
     "en": "The selected organization is no longer available to this account. Cancel and reconnect from your assistant to choose an organization you can access.",
     "zh-CN": "此账户已无法访问所选组织。请取消并从助手端重新连接，选择您可以访问的组织。",
     "reviewedEnglishHash": "91dc63db8b725cd42732d1c85db6c34bf9cd5ab76ed666c9a7bf5f6fbd150c8b"
+  },
+  "The server doesn't advertise the security option Paperclip requires for browser sign-in. Check whether it supports a key or custom headers instead.": {
+    "en": "The server doesn't advertise the security option Paperclip requires for browser sign-in. Check whether it supports a key or custom headers instead.",
+    "zh-CN": "该服务器未声明浏览器登录所需的安全选项。请检查它是否支持密钥或自定义请求头。",
+    "reviewedEnglishHash": "4967d314b011d980fbcc8071ea5314d77284520010dd4d2cc8a868036bfe0c22"
   },
   "The skill could not be loaded.": {
     "en": "The skill could not be loaded.",
@@ -1128,6 +1153,11 @@
     "en": "This scope is paused. New heartbeats will not start until you resolve the budget incident.",
     "zh-CN": "当前范围已暂停。在处理完这次预算事件前，新的心跳运行不会启动。",
     "reviewedEnglishHash": "04b4ec4cf32c964ad80156b34dbc71b006c20612b0bbe17cb0d6401b44550a85"
+  },
+  "This server's sign-in isn't compatible with Paperclip": {
+    "en": "This server's sign-in isn't compatible with Paperclip",
+    "zh-CN": "该服务器的登录方式与 Paperclip 不兼容",
+    "reviewedEnglishHash": "18f4f3098b4fc6180d93299ebb36e6cbce227ca573d64c4b3cc7b77ff96e3e51"
   },
   "This setup can’t be resumed": {
     "en": "This setup can’t be resumed",

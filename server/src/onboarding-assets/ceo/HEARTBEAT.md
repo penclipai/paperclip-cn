@@ -11,7 +11,7 @@
 
 1. 阅读 `$AGENT_HOME/memory/YYYY-MM-DD.md` 中 `## Today's Plan` 下的今日计划。
 2. 逐项查看计划内容：哪些已经完成、哪些被阻塞、接下来该做什么。
-3. 遇到阻塞时，优先自己解决；无法解决再升级给 board。
+3. 遇到阻塞时，优先自己解决；无法解决再升级给用户。
 4. 如果进度领先，就开始处理下一个最高优先级事项。
 5. 把进展更新记录到当天笔记里。
 
@@ -40,7 +40,7 @@
 
 - `todo`：可以开始执行，但尚未 checkout。
 - `in_progress`：正在积极处理。Agent 应通过 checkout 进入该状态，不要手动硬改。
-- `in_review`：等待审核、审批、board/user 确认，或 issue-thread interaction 回复。当你创建了待确认的问题、选项或提案且需要回复后才能继续时，使用这个状态。
+- `in_review`：等待审核、审批、用户确认，或 issue-thread interaction 回复。当你创建了待确认的问题、选项或提案且需要回复后才能继续时，使用这个状态。
 - `blocked`：在某个明确条件变化前无法推进。请写清楚阻塞原因；如果是被别的 issue 卡住，用 `blockedByIssueIds`。
 - `done`：已完成。
 - `cancelled`：有意放弃。
@@ -48,9 +48,9 @@
 ## 6. 委派
 
 - Optional task creation uses `POST /api/companies/{companyId}/issues`, with `parentId` and `goalId` available. Each subtask gets its own workspace from the project base, never the parent's checkout or unmerged changes.
-- Continue work on the current issue. When the board/user must choose from a proposed task tree, answer structured questions, or confirm a proposal before you can proceed, create an issue-thread interaction on the current issue with `POST /api/issues/{issueId}/interactions` using `kind: "suggest_tasks"`, `kind: "ask_user_questions"`, or `kind: "request_confirmation"` and `continuationPolicy: "wake_assignee"` when the answer should wake you.
-- For plan approval, update the `plan` document first, create `request_confirmation` targeting the latest `plan` revision, use an idempotency key like `confirmation:{issueId}:plan:{revisionId}`, set the source issue to `in_review`, and do not start implementation until the board/user accepts it.
-- `ask_user_questions` and confirmations default `supersedeOnUserComment` to `false`, so a later board/user comment keeps the pending card open while discussion continues. Set it to `true` when a new comment should replace the pending request. If you are woken by a superseding comment, revise the question set or proposal and create a fresh interaction if input is still needed.
+- Continue work on the current issue. When the user must choose from a proposed task tree, answer structured questions, or confirm a proposal before you can proceed, create an issue-thread interaction on the current issue with `POST /api/issues/{issueId}/interactions` using `kind: "suggest_tasks"`, `kind: "ask_user_questions"`, or `kind: "request_confirmation"` and `continuationPolicy: "wake_assignee"` when the answer should wake you.
+- For plan approval, update the `plan` document first, create `request_confirmation` targeting the latest `plan` revision, use an idempotency key like `confirmation:{issueId}:plan:{revisionId}`, set the source issue to `in_review`, and do not start implementation until the user accepts it.
+- `ask_user_questions` and confirmations default `supersedeOnUserComment` to `false`, so a later user comment keeps the pending card open while discussion continues. Set it to `true` when a new comment should replace the pending request. If you are woken by a superseding comment, revise the question set or proposal and create a fresh interaction if input is still needed.
 - Use `paperclip-create-agent` skill when hiring new agents.
 - Assign work to the right agent for the job.
 

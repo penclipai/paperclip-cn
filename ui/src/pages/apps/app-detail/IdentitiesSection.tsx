@@ -1,6 +1,6 @@
 import { translateInstant } from "@/i18n";
 import { useTranslation } from "react-i18next";
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { Fragment, useEffect, useMemo, useState, type ReactNode } from "react";
 import { Building2, Loader2, Lock, RefreshCw, TriangleAlert, UserRound } from "lucide-react";
 import type {
   ConnectionAudienceMember,
@@ -8,12 +8,14 @@ import type {
   ConnectionGrantsResponse,
   ToolConnectionCredentialPolicy,
 } from "@penclipai/shared";
+import { DEDICATED_ACCOUNT_SHARE_LIMIT } from "@penclipai/shared";
 import { Button } from "@/components/ui/button";
 import { Identity } from "@/components/Identity";
 import { GithubIcon } from "@/components/icons/github-icon";
 import { Skeleton } from "@/components/ui/skeleton";
 import { InlineBanner } from "@/components/InlineBanner";
 import { MemberMultiSelect } from "@/components/MemberMultiSelect";
+import { AgentMultiSelect, type AgentMultiSelectOption } from "@/components/AgentMultiSelect";
 import { RadioCardGroup } from "@/components/ui/radio-card";
 import {
   Dialog,
@@ -50,6 +52,7 @@ import { ANALYTICS_MASK_CLASS } from "@/lib/analytics/privacy";
 
 /** Section labels on the connection page match the plugin page: a quiet line over one grouped surface. */
 const GROUP_LABEL = "px-4 text-sm text-muted-foreground";
+const NO_AGENTS: Array<{ id: string; name: string; urlKey?: string | null }> = [];
 
 const STATUS_CHIP: Record<GrantStatusTone, string> = {
   connected: brandChipBadge.green,
@@ -86,6 +89,8 @@ export function IdentitiesSection({
   ownerUserId,
   connectedUser,
   dedicatedAgent,
+  sharedWithAgents = NO_AGENTS,
+  shareAgents,
   grantsQuery,
   loading,
   error,
@@ -107,6 +112,12 @@ export function IdentitiesSection({
   ownerUserId: string | null;
   connectedUser: { label: string; image: string | null } | null;
   dedicatedAgent: { id: string; name: string; urlKey?: string | null } | null;
+  sharedWithAgents?: Array<{ id: string; name: string; urlKey?: string | null }>;
+  shareAgents?: {
+    agents: AgentMultiSelectOption[];
+    pending: boolean;
+    onSave: (agentIds: string[]) => void;
+  };
   grantsQuery: ConnectionGrantsResponse | undefined;
   loading: boolean;
   error: boolean;
@@ -149,6 +160,15 @@ export function IdentitiesSection({
       ?? null,
     [dedicatedAgent?.id, grants],
   );
+  const [shareLimitError, setShareLimitError] = useState<string | null>(null);
+  const shareOptions = useMemo(
+    () => shareAgents?.agents.filter((agent) => agent.id !== dedicatedAgent?.id) ?? [],
+    [dedicatedAgent?.id, shareAgents?.agents],
+  );
+  const sharedAgentIds = useMemo(
+    () => new Set(sharedWithAgents.filter((agent) => agent.id !== dedicatedAgent?.id).map((agent) => agent.id)),
+    [dedicatedAgent?.id, sharedWithAgents],
+  );
   const personalSubjectLabel = memberLabel(
     members,
     personalGrant?.subjectUserId ?? ownerUserId ?? currentUserId,
@@ -180,20 +200,35 @@ export function IdentitiesSection({
 
   if (credentialPolicy === "per_agent") {
     const github = agentGrant?.providerTenant?.github;
+    const identityAgents = dedicatedAgent
+      ? [dedicatedAgent, ...sharedWithAgents.filter((agent) => agent.id !== dedicatedAgent.id)]
+      : sharedWithAgents;
     return (
       <section className="flex flex-col gap-3">
         <h2 className={GROUP_LABEL}>{translateInstant("GitHub identity")}</h2>
-        <p className="px-4 text-sm text-muted-foreground">{translateInstant("This agent uses this GitHub account for everyone’s work, instead of the person giving instructions.")}</p>
+        <p className="px-4 text-sm text-muted-foreground">
+          {identityAgents.length > 1
+            ? "These agents use this GitHub account for everyone’s work, instead of the person giving instructions."
+            : "This agent uses this GitHub account for everyone’s work, instead of the person giving instructions."}
+        </p>
         <IdentityRow
           title={github ? <span className={ANALYTICS_MASK_CLASS}>@{github.login}</span> : translateInstant("apps.detail.identities.dedicatedGithubAccount", { defaultValue: "Dedicated GitHub account" })}
           status={agentGrant?.status ?? null}
-          detail={dedicatedAgent ? (
-            <Link
-              to={agentUrl(dedicatedAgent)}
-              className="transition-colors hover:text-foreground hover:underline"
-            >
-              {translateInstant("Used only by")}{" "}{dedicatedAgent.name}
-            </Link>
+          detail={identityAgents.length > 0 ? (
+            <span>
+              {identityAgents.length > 1 ? "Used by " : "Used only by "}
+              {identityAgents.map((agent, index) => (
+                <Fragment key={agent.id}>
+                  {index > 0 ? ", " : null}
+                  <Link
+                    to={agentUrl(agent)}
+                    className="transition-colors hover:text-foreground hover:underline"
+                  >
+                    {agent.name}
+                  </Link>
+                </Fragment>
+              ))}
+            </span>
           ) : translateInstant("apps.detail.identities.dedicatedToOneAgent", { defaultValue: "Dedicated to one agent" })}
           actions={!agentGrant && dedicatedAgent && capabilities?.canConfigure ? (
             <Button size="sm" disabled={connectPending} onClick={() => onConnectAgent(dedicatedAgent.id)}>
@@ -201,6 +236,28 @@ export function IdentitiesSection({
               {translateInstant("Connect dedicated account")}</Button>
           ) : null}
         />
+        {shareAgents && dedicatedAgent && agentGrant?.status === "active" && grantsQuery?.canShareDedicatedIdentity ? (
+          <div className="px-4">
+            <AgentMultiSelect
+              agents={shareOptions}
+              selectedAgentIds={sharedAgentIds}
+              pending={shareAgents.pending}
+              triggerLabel={identityAgents.length > 1
+                ? `Shared with ${identityAgents.length - 1} ${identityAgents.length === 2 ? "agent" : "agents"}`
+                : "Share this account with other agents"}
+              emptyMessage="No other agents yet."
+              onSave={(agentIds) => {
+                if (agentIds.size > DEDICATED_ACCOUNT_SHARE_LIMIT) {
+                  setShareLimitError(`Share this account with ${DEDICATED_ACCOUNT_SHARE_LIMIT} agents or fewer. Nothing was saved.`);
+                  return;
+                }
+                setShareLimitError(null);
+                shareAgents.onSave([...agentIds]);
+              }}
+            />
+            {shareLimitError ? <p className="mt-2 text-xs text-destructive">{shareLimitError}</p> : null}
+          </div>
+        ) : null}
         {github ? <GitHubConnectionSummary grant={agentGrant} onRefreshAccess={onRefreshAccess} refreshPending={refreshAccessPending} /> : null}
       </section>
     );

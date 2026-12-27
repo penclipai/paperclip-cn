@@ -1,5 +1,6 @@
 import { translateInstant } from "@/i18n";
 import { useTranslation } from "react-i18next";
+import { uiStyle } from "@/lib/ui-refresh";
 import { useMemo, useState } from "react";
 import { ChevronDown, ChevronRight, Plug, Plus, Search, X } from "lucide-react";
 import { Link } from "@/lib/router";
@@ -290,7 +291,7 @@ function NewToolsRadio({
                   <Badge variant="outline" className="text-(length:--text-nano)">
                     {translateInstant("Recommended")}</Badge>
                 ) : (
-                  <span className="text-xs font-normal text-amber-600">{translateInstant("tools.common.risky")}</span>
+                  <span className={uiStyle("text-xs font-normal text-amber-600", "text-xs font-normal text-warning")}>{translateInstant("tools.common.risky")}</span>
                 )}
               </span>
               <span className="text-xs text-muted-foreground">{opt.hint}</span>

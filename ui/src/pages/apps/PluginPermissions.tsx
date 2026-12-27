@@ -17,10 +17,11 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { installStateFrom } from "@/lib/tool-installs";
 import { queryKeys } from "@/lib/queryKeys";
+import { toolCatalogQuery } from "@/lib/tools-queries";
 import { ANALYTICS_MASK_CLASS } from "@/lib/analytics/privacy";
 import { cn } from "@/lib/utils";
 import { actionLabel, actionPermissionMutation } from "./app-detail/action-permissions";
-import { accessFrom, askFirstCatalogIds, enabledCatalogIds } from "./app-detail/saved-permissions";
+import { accessFrom, askFirstCatalogIds, connectionRequiresInstall, enabledCatalogIds, formattedExtraApprovalsByCatalogId, type FormattedActionExtraApproval } from "./app-detail/saved-permissions";
 import { useConnectionPermissionSave } from "./app-detail/useConnectionPermissionSave";
 
 export type ActionPolicy = "allowed" | "ask" | "off";
@@ -85,6 +86,7 @@ function ActionBlock({
   entries,
   enabledIds,
   askFirstIds,
+  extraApprovalById,
   disabled,
   onChange,
 }: {
@@ -93,6 +95,7 @@ function ActionBlock({
   entries: ToolCatalogEntry[];
   enabledIds: ReadonlySet<string>;
   askFirstIds: ReadonlySet<string>;
+  extraApprovalById?: ReadonlyMap<string, FormattedActionExtraApproval>;
   disabled: boolean;
   onChange: (ids: string[], next: ActionPolicy) => void;
 }) {
@@ -112,20 +115,27 @@ function ActionBlock({
         >
           <Chevron className="size-4 text-muted-foreground" aria-hidden />
           {title}
-          <span className="font-normal text-muted-foreground tabular-nums">{entries.length}</span>
+          <span className="count-badge font-normal text-muted-foreground tabular-nums">{entries.length}</span>
         </button>
         <PolicyMenu value={groupPolicy(ids, enabledIds, askFirstIds)} label={groupAllLabel} disabled={disabled} onChange={(next) => onChange(ids, next)} />
       </div>
       <ul id={region} hidden={!open} className="flex flex-col pb-2">
         {entries.map((entry) => {
           const label = actionLabel(entry);
+          const policy = actionPolicy(entry.id, enabledIds, askFirstIds);
+          const extraApproval = policy === "allowed" ? extraApprovalById?.get(entry.id) : undefined;
           return (
             <li key={entry.id} className="flex min-h-10 items-center justify-between gap-4 pr-4 pl-11">
               <span className="flex min-w-0 items-baseline gap-2.5">
                 <span className="truncate text-sm text-foreground">{label}</span>
                 {label === entry.toolName ? null : <span className="truncate font-mono text-xs text-muted-foreground">{entry.toolName}</span>}
+                {extraApproval ? (
+                  <span className="shrink-0 text-xs text-(--status-task-icon-todo)" title={extraApproval.detail}>
+                    {extraApproval.label}
+                  </span>
+                ) : null}
               </span>
-              <PolicyMenu value={actionPolicy(entry.id, enabledIds, askFirstIds)} label={label} disabled={disabled} onChange={(next) => onChange([entry.id], next)} />
+              <PolicyMenu value={policy} label={label} disabled={disabled} onChange={(next) => onChange([entry.id], next)} />
             </li>
           );
         })}
@@ -139,7 +149,7 @@ const NOTE = "rounded-2xl bg-muted/50 px-4 py-3 text-sm text-muted-foreground";
 function ConnectionPermissions({ companyId, connection }: { companyId: string; connection: ToolConnection }) {
   const connectionId = connection.id;
   const [saveError, setSaveError] = useState<string | null>(null);
-  const catalogQuery = useQuery({ queryKey: queryKeys.tools.catalog(connectionId), queryFn: () => toolsApi.listCatalog(connectionId) });
+  const catalogQuery = useQuery(toolCatalogQuery(connectionId));
   const profilesQuery = useQuery({
     queryKey: queryKeys.tools.connectionProfileConfiguration(companyId, connectionId),
     queryFn: ({ signal }) => toolsApi.listConnectionProfileConfiguration(connectionId, { signal, fresh: true }),
@@ -164,15 +174,25 @@ function ConnectionPermissions({ companyId, connection }: { companyId: string; c
     onError: (error) => setSaveError(describeError(error).body),
   });
 
-  const { reads, writes } = useMemo(() => {
+  const { active, reads, writes } = useMemo(() => {
     const byName = (left: ToolCatalogEntry, right: ToolCatalogEntry) => actionLabel(left).localeCompare(actionLabel(right));
     const active = (catalogQuery.data?.catalog ?? []).filter((entry) => entry.status === "active");
-    return { reads: active.filter((entry) => entry.isReadOnly).sort(byName), writes: active.filter((entry) => !entry.isReadOnly).sort(byName) };
+    return { active, reads: active.filter((entry) => entry.isReadOnly).sort(byName), writes: active.filter((entry) => !entry.isReadOnly).sort(byName) };
   }, [catalogQuery.data]);
   const profile = useMemo(() => (profilesQuery.data?.profiles ?? []).find((entry) => entry.profileKey === `app:${connectionId}`), [profilesQuery.data, connectionId]);
   const savedEnabled = useMemo(() => enabledCatalogIds(profile), [profile]);
   const savedAskFirst = useMemo(() => askFirstCatalogIds(policiesQuery.data?.policies ?? [], connectionId), [policiesQuery.data, connectionId]);
-  const savedAccess = useMemo(() => accessFrom(profile, installStateFrom(installsQuery.data?.installs ?? connection.installs)), [profile, installsQuery.data, connection.installs]);
+  const extraApprovalById = useMemo(
+    () => formattedExtraApprovalsByCatalogId({
+      connectionId, applicationId: connection.applicationId, catalog: active,
+      profiles: profilesQuery.data?.profiles ?? [], policies: policiesQuery.data?.policies ?? [],
+    }),
+    [connectionId, connection.applicationId, active, profilesQuery.data?.profiles, policiesQuery.data?.policies],
+  );
+  const savedAccess = useMemo(() => {
+    const install = installStateFrom(installsQuery.data?.installs ?? connection.installs);
+    return accessFrom(profile, install, { requiresInstall: connectionRequiresInstall(connection, install) });
+  }, [profile, installsQuery.data, connection]);
   const enabledIds = draft?.enabled ?? savedEnabled;
   const askFirstIds = draft?.askFirst ?? savedAskFirst;
 
@@ -204,8 +224,8 @@ function ConnectionPermissions({ companyId, connection }: { companyId: string; c
   };
   return (
     <>
-      {reads.length > 0 ? <ActionBlock title={translateInstant("apps.plugins.permissions.reads", { defaultValue: "Reads" })} groupAllLabel={translateInstant("apps.plugins.permissions.allReads", { defaultValue: "All reads" })} entries={reads} enabledIds={enabledIds} askFirstIds={askFirstIds} disabled={!canConfigure || pending} onChange={change} /> : null}
-      {writes.length > 0 ? <ActionBlock title={translateInstant("apps.plugins.permissions.writes", { defaultValue: "Writes" })} groupAllLabel={translateInstant("apps.plugins.permissions.allWrites", { defaultValue: "All writes" })} entries={writes} enabledIds={enabledIds} askFirstIds={askFirstIds} disabled={!canConfigure || pending} onChange={change} /> : null}
+      {reads.length > 0 ? <ActionBlock title={translateInstant("apps.plugins.permissions.reads", { defaultValue: "Reads" })} groupAllLabel={translateInstant("apps.plugins.permissions.allReads", { defaultValue: "All reads" })} entries={reads} enabledIds={enabledIds} askFirstIds={askFirstIds} extraApprovalById={extraApprovalById} disabled={!canConfigure || pending} onChange={change} /> : null}
+      {writes.length > 0 ? <ActionBlock title={translateInstant("apps.plugins.permissions.writes", { defaultValue: "Writes" })} groupAllLabel={translateInstant("apps.plugins.permissions.allWrites", { defaultValue: "All writes" })} entries={writes} enabledIds={enabledIds} askFirstIds={askFirstIds} extraApprovalById={extraApprovalById} disabled={!canConfigure || pending} onChange={change} /> : null}
       {stale.length > 0 ? (
         <p role="status" className="flex flex-wrap items-center gap-x-2 px-4 text-sm text-muted-foreground">
           {translateInstant("apps.plugins.permissions.refreshPaused", { defaultValue: "Couldn’t refresh these permissions, so changes are paused." })}

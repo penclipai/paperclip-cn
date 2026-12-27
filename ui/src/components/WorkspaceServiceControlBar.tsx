@@ -1,4 +1,5 @@
 import { useTranslation } from "react-i18next";
+import { uiStyle } from "@/lib/ui-refresh";
 import { useEffect, useRef, useState } from "react";
 import {
   Check,
@@ -102,8 +103,8 @@ function StatusIndicator({ entry, className }: { entry: WorkspaceServiceControlE
         "size-2 shrink-0 rounded-full",
         entry.state === "running"
           ? unhealthy
-            ? "bg-amber-500 ring-2 ring-amber-500/30"
-            : "bg-emerald-500"
+            ? uiStyle("bg-amber-500 ring-2 ring-amber-500/30", "bg-warning ring-2 ring-warning/30")
+            : uiStyle("bg-emerald-500", "bg-success")
           : "border border-muted-foreground/60 bg-transparent",
         className,
       )}
@@ -470,7 +471,7 @@ function MultiServiceBar({
                 <ChevronDown className="size-3 text-muted-foreground" />
               </button>
             </PopoverTrigger>
-            <PopoverContent align="end" className="w-96 p-0" onOpenAutoFocus={(event) => event.preventDefault()}>
+            <PopoverContent align="end" className="w-96 max-w-(--sz-calc-4) p-0" onOpenAutoFocus={(event) => event.preventDefault()}>
               <div className="px-4 pb-1 pt-3 text-xs font-medium uppercase tracking-wide text-muted-foreground">
                 {t("workspaceServiceControl.servicesCount", { count: services.length })}
               </div>
@@ -479,7 +480,7 @@ function MultiServiceBar({
                   <ServicePopoverRow key={entry.key} entry={entry} onAction={onAction} />
                 ))}
               </div>
-              <div className="flex items-center gap-1 border-t border-border px-4 py-2">
+              <div className="flex flex-wrap items-center gap-1 border-t border-border px-4 py-2">
                 <Button variant="ghost" size="xs" onClick={() => onAction("start", null)}>{t("workspaceServiceControl.startAll")}</Button>
                 <Button variant="ghost" size="xs" onClick={() => onAction("stop", null)}>{t("workspaceServiceControl.stopAll")}</Button>
                 <Button variant="ghost" size="xs" onClick={() => onAction("restart", null)}>{t("workspaceServiceControl.restartAll")}</Button>

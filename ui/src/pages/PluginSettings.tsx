@@ -1,5 +1,6 @@
 import { translateInstant } from "@/i18n";
 import { useTranslation } from "react-i18next";
+import { uiStyle } from "@/lib/ui-refresh";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import {
@@ -29,28 +30,14 @@ import { queryKeys } from "@/lib/queryKeys";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { ChoosePathButton } from "@/components/PathInstructionsModal";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Separator } from "@/components/ui/separator";
 import { Tabs, TabsContent } from "@/components/ui/tabs";
 import { PageTabBar } from "@/components/PageTabBar";
-import {
-  JsonSchemaForm,
-  validateJsonSchemaForm,
-  getDefaultValues,
-  type JsonSchemaNode,
-} from "@/components/JsonSchemaForm";
+import { JsonSchemaForm, validateJsonSchemaForm, getDefaultValues, type JsonSchemaNode } from "@/components/JsonSchemaForm";
 import { describeError } from "@/api/errors";
-import {
-  QueryErrorState,
-  QueryPlaceholder,
-  useQueryView,
-} from "@/components/QueryView";
+import { isQueryViewSettled, QueryErrorState, QueryPlaceholder, useQueryView } from "@/components/QueryView";
+import { usePageContentReady } from "@/hooks/usePageContentReady";
 
 /**
  * PluginSettings page component.
@@ -85,7 +72,7 @@ import {
  */
 export function PluginSettings() {
   useTranslation();
-  const { selectedCompany, selectedCompanyId } = useCompany();
+  const { selectedCompany, selectedCompanyId, loading: companiesLoading } = useCompany();
   const { setBreadcrumbs } = useBreadcrumbs();
   const { companyPrefix, pluginId } = useParams<{
     companyPrefix?: string;
@@ -104,19 +91,23 @@ export function PluginSettings() {
   const plugin = pluginQuery.data;
   const pluginView = useQueryView(pluginQuery);
 
-  const { data: healthData, isLoading: healthLoading } = useQuery({
+  const healthQuery = useQuery({
     queryKey: queryKeys.plugins.health(pluginId!),
     queryFn: () => pluginsApi.health(pluginId!),
     enabled: !!pluginId && plugin?.status === "ready",
     refetchInterval: 30000,
   });
+  const healthData = healthQuery.data;
+  const healthView = useQueryView(healthQuery);
 
-  const { data: dashboardData } = useQuery({
+  const dashboardQuery = useQuery({
     queryKey: queryKeys.plugins.dashboard(pluginId!),
     queryFn: () => pluginsApi.dashboard(pluginId!),
     enabled: !!pluginId,
     refetchInterval: 30000,
   });
+  const dashboardData = dashboardQuery.data;
+  const dashboardView = useQueryView(dashboardQuery);
 
   const { data: recentLogs } = useQuery({
     queryKey: queryKeys.plugins.logs(pluginId!),
@@ -145,26 +136,33 @@ export function PluginSettings() {
           "config",
         ] as const);
 
-  const { data: configData, isLoading: configLoading, isSuccess: configLoaded } = useQuery({
+  const configQuery = useQuery({
     queryKey: configQueryKey,
     queryFn: () => pluginsApi.getConfig(pluginId!, selectedCompanyId!),
     enabled: !!pluginId && !!hasConfigSchema && !!selectedCompanyId,
   });
+  const { data: configData, isSuccess: configLoaded } = configQuery;
+  const configView = useQueryView(configQuery);
 
-  const { slots } = usePluginSlots({
+  const { slots: pluginSlots, isLoading: slotsLoading, error: slotsError, retry: retrySlots } = usePluginSlots({
     slotTypes: ["settingsPage"],
     companyId: selectedCompanyId,
-    enabled: !!selectedCompanyId,
+    pluginRef: pluginId,
+    enabled: !!selectedCompanyId && !!pluginId,
   });
 
-  // Filter slots to only show settings pages for this specific plugin. The route
-  // segment can be the plugin's id or its key, so match either.
-  const pluginSlots = slots.filter(
-    (slot) => slot.pluginId === pluginId || slot.pluginKey === pluginId,
-  );
-
-  // If the plugin has a custom settingsPage slot, prefer that over auto-generated form
   const hasCustomSettingsPage = pluginSlots.length > 0;
+  const localFolderDeclarations = plugin?.manifestJson?.localFolders ?? [];
+  const hasLocalFolders = localFolderDeclarations.length > 0 && !hideHostPaths;
+  const pluginSettled = !pluginId || isQueryViewSettled(pluginView.kind);
+  const slotsReady = selectedCompanyId ? (!slotsLoading || Boolean(slotsError)) : !companiesLoading;
+  const tabReady =
+    !plugin || pluginView.kind === "error"
+      ? true
+      : activeTab === "status"
+        ? isQueryViewSettled(dashboardView.kind) && (plugin.status !== "ready" || isQueryViewSettled(healthView.kind))
+        : slotsReady && (hasCustomSettingsPage || !hasConfigSchema || !selectedCompanyId || isQueryViewSettled(configView.kind));
+  usePageContentReady(pluginSettled && tabReady);
 
   useEffect(() => {
     setBreadcrumbs([
@@ -205,14 +203,7 @@ export function PluginSettings() {
   // shows readable copy with Retry.
   if (pluginView.kind === "error") {
     return (
-      <QueryErrorState
-        size="page"
-        className="p-4"
-        error={pluginQuery.error}
-        action="load this plugin"
-        onRetry={pluginView.retry}
-        retrying={pluginView.isFetching}
-      />
+      <QueryErrorState size="page" className="p-4" error={pluginView.error} action="load this plugin" onRetry={pluginView.retry} retrying={pluginView.isFetching} />
     );
   }
 
@@ -231,13 +222,6 @@ export function PluginSettings() {
     plugin.manifestJson.description || translateInstant("pluginSettings.noDescription", { defaultValue: "No description provided." });
   const pluginCapabilities = plugin.manifestJson.capabilities ?? [];
   const environmentDrivers = plugin.manifestJson.environmentDrivers ?? [];
-  const localFolderDeclarations = plugin.manifestJson.localFolders ?? [];
-  // A plugin local folder is an absolute path on the execution host. Under the
-  // managed-sandbox-only policy the platform-managed environment owns the
-  // filesystem, so the whole section disappears and the Settings tab falls back
-  // to whatever else the plugin declares. The section also stays hidden until
-  // the policy is known.
-  const hasLocalFolders = localFolderDeclarations.length > 0 && !hideHostPaths;
   const environmentDriverNames = environmentDrivers
     .map((driver) => driver.displayName?.trim() || driver.driverKey)
     .filter((name, index, values) => values.indexOf(name) === index);
@@ -352,6 +336,9 @@ export function PluginSettings() {
                   declarations={localFolderDeclarations}
                 />
               ) : null}
+              {slotsError ? (
+                <QueryErrorState size="panel" error={slotsError} action="load plugin settings page" onRetry={retrySlots} retrying={slotsLoading} />
+              ) : null}
               {hasCustomSettingsPage ? (
                 <div className="space-y-3">
                   {pluginSlots.map((slot) => (
@@ -366,14 +353,16 @@ export function PluginSettings() {
                     />
                   ))}
                 </div>
-              ) : hasConfigSchema ? (
+              ) : hasConfigSchema ? configView.kind === "error" ? (
+                <QueryErrorState size="panel" error={configView.error} action="load plugin configuration" onRetry={configView.retry} retrying={configView.isFetching} />
+              ) : (
                 <PluginConfigForm
                   pluginId={pluginId!}
                   companyId={selectedCompanyId}
                   schema={configSchema!}
                   initialValues={configData?.configJson}
                   needsInitialSave={configLoaded && configData === null}
-                  isLoading={configLoading}
+                  isLoading={Boolean(selectedCompanyId) && !isQueryViewSettled(configView.kind)}
                   pluginStatus={plugin.status}
                   supportsConfigTest={
                     (plugin as unknown as { supportsConfigTest?: boolean })
@@ -428,7 +417,9 @@ export function PluginSettings() {
                   </CardDescription>
                 </CardHeader>
                 <CardContent className="space-y-6">
-                  {dashboardData ? (
+                  {dashboardView.kind === "error" ? (
+                    <QueryErrorState size="panel" error={dashboardView.error} action="load runtime diagnostics" onRetry={dashboardView.retry} retrying={dashboardView.isFetching} />
+                  ) : dashboardData ? (
                     <>
                       <div>
                         <h3 className="text-sm font-medium mb-3 flex items-center gap-1.5">
@@ -477,8 +468,8 @@ export function PluginSettings() {
                               <>
                                 <div className="flex justify-between col-span-2">
                                   <span className="text-muted-foreground flex items-center gap-1">
-                                    <AlertTriangle className="h-3 w-3 text-amber-500" />
-                                    {translateInstant("Crashes")}
+                                    <AlertTriangle className={uiStyle("h-3 w-3 text-amber-500", "h-3 w-3 text-warning")} />
+                                    Crashes
                                   </span>
                                   <span className="text-xs">
                                     {dashboardData.worker.consecutiveCrashes}{" "}
@@ -644,7 +635,7 @@ export function PluginSettings() {
                             entry.level === "error"
                               ? "text-destructive"
                               : entry.level === "warn"
-                                ? "text-yellow-600 dark:text-yellow-400"
+                                ? uiStyle("text-yellow-600 dark:text-yellow-400", "text-warning")
                                 : entry.level === "debug"
                                   ? "text-muted-foreground/60"
                                   : "text-muted-foreground"
@@ -679,10 +670,10 @@ export function PluginSettings() {
                   </CardTitle>
                 </CardHeader>
                 <CardContent>
-                  {healthLoading ? (
-                    <p className="text-sm text-muted-foreground">
-                      {translateInstant("Checking health...")}
-                    </p>
+                  {plugin.status === "ready" && !isQueryViewSettled(healthView.kind) ? (
+                    <p className="text-sm text-muted-foreground">{translateInstant("Checking health...")}</p>
+                  ) : healthView.kind === "error" ? (
+                    <QueryErrorState size="panel" error={healthView.error} action="check plugin health" onRetry={healthView.retry} retrying={healthView.isFetching} />
                   ) : healthData ? (
                     <div className="space-y-4 text-sm">
                       <div className="flex items-center justify-between">
@@ -712,7 +703,7 @@ export function PluginSettings() {
                                 {check.name}
                               </span>
                               {check.passed ? (
-                                <CheckCircle className="h-4 w-4 shrink-0 text-green-500" />
+                                <CheckCircle className={uiStyle("h-4 w-4 shrink-0 text-green-500", "h-4 w-4 shrink-0 text-success")} />
                               ) : (
                                 <XCircle className="h-4 w-4 shrink-0 text-destructive" />
                               )}
@@ -842,6 +833,7 @@ function PluginLocalFoldersSettings({
     enabled: !!companyId,
   });
   const foldersView = useQueryView(foldersQuery);
+  usePageContentReady(isQueryViewSettled(foldersView.kind), null, { enabled: Boolean(companyId) });
 
   // Loaded folder statuses stay on the rows through an outage.
   const statusByKey = new Map(
@@ -870,13 +862,7 @@ function PluginLocalFoldersSettings({
         </h3>
       </div>
       {foldersView.kind === "error" ? (
-        <QueryErrorState
-          size="panel"
-          error={foldersQuery.error}
-          action="load local folder settings"
-          onRetry={foldersView.retry}
-          retrying={foldersView.isFetching}
-        />
+        <QueryErrorState size="panel" error={foldersView.error} action="load local folder settings" onRetry={foldersView.retry} retrying={foldersView.isFetching} />
       ) : null}
       {foldersView.kind === "loading" || foldersView.kind === "reconnecting" ? (
         <QueryPlaceholder
@@ -1064,7 +1050,7 @@ function PluginLocalFolderRow({
         <div className="flex items-center gap-2">
           <input
             id={`local-folder-${declaration.folderKey}`}
-            className="min-w-0 flex-1 rounded-md border border-border bg-background px-2.5 py-1.5 font-mono text-sm outline-none focus:border-foreground/40 focus:ring-2 focus:ring-ring/20"
+            className={`min-w-0 flex-1 rounded-md border ${uiStyle("border-border bg-background px-2.5 py-1.5 font-mono text-sm outline-none focus:border-foreground/40 focus:ring-2 focus:ring-ring/20", "field-outline bg-background px-2.5 py-1.5 font-mono text-sm")}`}
             value={pathValue}
             onChange={(event) => {
               setPathValue(event.target.value);
@@ -1112,7 +1098,7 @@ function PluginLocalFolderRow({
         <div
           className={`rounded-md border px-3 py-2 text-sm ${
             message.type === "success"
-              ? "border-green-200 bg-green-50 text-green-700 dark:border-green-900 dark:bg-green-950/30 dark:text-green-400"
+              ? uiStyle("border-green-200 bg-green-50 text-green-700 dark:border-green-900 dark:bg-green-950/30 dark:text-green-400", "border-success/30 bg-success-surface text-success")
               : "border-destructive/20 bg-destructive/10 text-destructive"
           }`}
         >
@@ -1231,7 +1217,7 @@ function RequirementList({
                 key={item}
                 className={`rounded border px-1.5 py-0.5 font-mono text-(length:--text-micro) ${
                   inspectionUnavailable
-                    ? "border-amber-300/60 bg-amber-50 text-amber-700 dark:border-amber-800/70 dark:bg-amber-950/30 dark:text-amber-300"
+                    ? uiStyle("border-amber-300/60 bg-amber-50 text-amber-700 dark:border-amber-800/70 dark:bg-amber-950/30 dark:text-amber-300", "border-warning/30 bg-warning-surface text-warning")
                     : missing
                       ? "border-destructive/30 bg-destructive/10 text-destructive"
                       : "border-border bg-muted/50 text-foreground/80"
@@ -1248,9 +1234,7 @@ function RequirementList({
         </p>
       )}
       {inspectionUnavailable ? (
-        <p className="text-xs text-amber-700 dark:text-amber-300">
-          {translateInstant("Configured root was not inspected.")}
-        </p>
+        <p className={uiStyle("text-xs text-amber-700 dark:text-amber-300", "text-xs text-warning")}>{translateInstant("Configured root was not inspected.")}</p>
       ) : missingItems.length > 0 ? (
         <p className="text-xs text-destructive">
           {missingLabel}: {missingItems.join(", ")}
@@ -1442,7 +1426,7 @@ function PluginConfigForm({ pluginId, companyId, schema, initialValues, needsIni
         <div
           className={`text-sm p-2 rounded border ${
             saveMessage.type === "success"
-              ? "text-green-700 bg-green-50 border-green-200 dark:text-green-400 dark:bg-green-950/30 dark:border-green-900"
+              ? uiStyle("text-green-700 bg-green-50 border-green-200 dark:text-green-400 dark:bg-green-950/30 dark:border-green-900", "text-success bg-success-surface border-success/30")
               : "text-destructive bg-destructive/10 border-destructive/20"
           }`}
         >
@@ -1454,7 +1438,7 @@ function PluginConfigForm({ pluginId, companyId, schema, initialValues, needsIni
         <div
           className={`text-sm p-2 rounded border ${
             testResult.type === "success"
-              ? "text-green-700 bg-green-50 border-green-200 dark:text-green-400 dark:bg-green-950/30 dark:border-green-900"
+              ? uiStyle("text-green-700 bg-green-50 border-green-200 dark:text-green-400 dark:bg-green-950/30 dark:border-green-900", "text-success bg-success-surface border-success/30")
               : "text-destructive bg-destructive/10 border-destructive/20"
           }`}
         >
@@ -1560,14 +1544,14 @@ function formatTimestamp(epochMs: number): string {
 function JobStatusDot({ status }: { status: string }) {
   const colorClass =
     status === "success" || status === "succeeded"
-      ? "bg-green-500"
+      ? uiStyle("bg-green-500", "bg-success")
       : status === "failed"
-        ? "bg-red-500"
+        ? uiStyle("bg-red-500", "bg-destructive")
         : status === "running"
-          ? "bg-blue-500 animate-pulse"
+          ? uiStyle("bg-blue-500 animate-pulse", "bg-interactive animate-pulse")
           : status === "cancelled"
             ? "bg-gray-400"
-            : "bg-amber-500"; // queued, pending
+            : uiStyle("bg-amber-500", "bg-warning"); // queued, pending
   return (
     <span
       className={`inline-block h-2 w-2 rounded-full shrink-0 ${colorClass}`}
@@ -1582,12 +1566,12 @@ function JobStatusDot({ status }: { status: string }) {
 function DeliveryStatusDot({ status }: { status: string }) {
   const colorClass =
     status === "processed" || status === "success"
-      ? "bg-green-500"
+      ? uiStyle("bg-green-500", "bg-success")
       : status === "failed"
-        ? "bg-red-500"
+        ? uiStyle("bg-red-500", "bg-destructive")
         : status === "received"
-          ? "bg-blue-500"
-          : "bg-amber-500"; // pending
+          ? uiStyle("bg-blue-500", "bg-interactive")
+          : uiStyle("bg-amber-500", "bg-warning"); // pending
   return (
     <span
       className={`inline-block h-2 w-2 rounded-full shrink-0 ${colorClass}`}

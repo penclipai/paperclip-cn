@@ -24,23 +24,6 @@ interface ActivityFormatOptions {
 }
 
 const ACTIVITY_ROW_VERBS: Record<string, string> = {
-  "case.created": "created",
-  "case.updated": "updated",
-  "case.fields_changed": "updated details on",
-  "case.status_changed": "changed status on",
-  "case.issue_linked": "linked a task to",
-  "case.issue_unlinked": "unlinked a task from",
-  "case.child_linked": "linked a child to",
-  "case.attachment_added": "attached a file to",
-  "case.label_added": "added a label to",
-  "case.label_removed": "removed a label from",
-  "case.document_revised": "updated a document on",
-  "case.handoff_requested": "requested a handoff for",
-  "case.handoff_applied": "handed off",
-  "case.handoff_delivered": "delivered a handoff for",
-  "case.handoff_retry_requested": "retried a handoff for",
-  "case.handoff_cancelled": "cancelled a handoff for",
-  "case.handoff_completed": "completed",
   "issue.created": "created",
   "issue.updated": "updated",
   "issue.read_marked": "activity.issueRead",
@@ -53,6 +36,7 @@ const ACTIVITY_ROW_VERBS: Record<string, string> = {
   "issue.queued_comments_reordered": "activityFormat.row.issue.queued_comments_reordered",
   "issue.queued_comment_discarded": "activityFormat.row.issue.queued_comment_discarded",
   "issue.comment_deleted": "activityFormat.row.issue.comment_deleted",
+  "issue.message_undone": "activityFormat.row.issue.message_undone",
   "issue.attachment_added": "attached file to",
   "issue.attachment_removed": "removed attachment from",
   "issue.file_resource_list": "activityFormat.row.issue.file_resource_list",
@@ -124,6 +108,7 @@ const ACTIVITY_ROW_VERBS: Record<string, string> = {
   "issue.thread_interaction_dismissed": "deferred the request on",
   "issue.thread_interaction_expired": "expired the request on",
   "issue.thread_interaction_item_verdicts_submitted": "submitted verdicts on",
+  "issue.thread_interaction_decision_submitted": "submitted a decision on",
   "issue.stalled_review_decided": "recorded a review verdict on",
   "project.created": "created",
   "project.updated": "updated",
@@ -206,6 +191,7 @@ const ISSUE_ACTIVITY_LABELS: Record<string, string> = {
   "issue.queued_comments_reordered": "reordered queued comments",
   "issue.queued_comment_discarded": "discarded a queued comment",
   "issue.comment_deleted": "deleted a comment",
+  "issue.message_undone": "undid their last message",
   "issue.feedback_vote_saved": "saved feedback on an AI output",
   "issue.attachment_added": "added an attachment",
   "issue.attachment_removed": "removed an attachment",
@@ -227,7 +213,7 @@ const ISSUE_ACTIVITY_LABELS: Record<string, string> = {
   "issue.monitor_exhausted": "exhausted a monitor",
   "issue.monitor_recovery_wake_queued": "queued a monitor recovery wake",
   "issue.monitor_recovery_issue_created": "created a monitor recovery issue",
-  "issue.monitor_escalated_to_board": "escalated a monitor to the board",
+  "issue.monitor_escalated_to_board": "requested user input on a monitor",
   "issue.deleted": "deleted the issue",
   "issue.successful_run_handoff_required": "Run finished without a clear next step",
   "issue.successful_run_handoff_resolved": "Next step chosen",
@@ -283,6 +269,7 @@ const ISSUE_ACTIVITY_LABELS: Record<string, string> = {
   "issue.thread_interaction_dismissed": "deferred the request",
   "issue.thread_interaction_expired": "expired the request",
   "issue.thread_interaction_item_verdicts_submitted": "submitted verdicts on the request",
+  "issue.thread_interaction_decision_submitted": "submitted a decision on the interactive review",
   "issue.stalled_review_decided": "recorded a review verdict",
   "issue.connection_content_deleted": "deleted connected app content",
   "issue.connection_content_deletion_incomplete": "partly deleted connected app content; some is still in use",
@@ -575,7 +562,8 @@ function readIssueReferences(details: ActivityDetails, key: string): ActivityIss
 }
 
 function formatUserLabel(userId: string | null | undefined, options: ActivityFormatOptions = {}): string {
-  if (!userId || userId === "local-board") return translateInstant("activityFormat.board", { defaultValue: "Board" });
+  if (!userId) return translateInstant("activityFormat.board", { defaultValue: "Board" });
+  if (userId === "local-board") return options.userProfileMap?.get(userId)?.label ?? translateInstant("activityFormat.board", { defaultValue: "Board" });
   if (options.currentUserId && userId === options.currentUserId) return translateInstant("activityFormat.you", { defaultValue: "You" });
   const profile = options.userProfileMap?.get(userId);
   if (profile) return profile.label;

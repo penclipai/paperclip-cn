@@ -10,7 +10,7 @@ const base = {
   ref: "refs/heads/master", event_name: "push", sha, run_attempt: 1,
 };
 const expectedJobs = {
-  "docker.yml": ["source_verification", "publication_verification"],
+  "docker.yml": ["publication_verification"],
   "cloud-readiness.yml": [],
   "cloud-migrator-artifacts.yml": [],
   "release-verify.yml": ["typecheck", "general_tests", "serialized_tests", "runner_workflow_evals", "verify_paperclip_runner", "build"],
@@ -92,17 +92,21 @@ test("Cloud source proof keeps source-only gating on the hosted CN verifier", ()
   const workflow = readFileSync(new URL("../../workflows/cloud-readiness.yml", import.meta.url), "utf8");
   const bodies = new Map();
   for (const [name, needs] of [
-    ["source_verified", "[verify]"],
+    ["source_verified", "[admission, verify]"],
   ]) {
     const body = workflow.match(new RegExp(`^  ${name}:\\n([\\s\\S]*?)(?=^  [a-z_]+:|(?![\\s\\S]))`, "m"))?.[1];
     assert.ok(body, `missing ${name} job`);
     bodies.set(name, body);
     assert.match(body, /^    runs-on: ubuntu-latest$/m);
     assert.doesNotMatch(body, /^ +continue-on-error:|^ +if:.*always\(\)/m);
-    assert.match(body, /^    if: github.repository == 'penclipai\/paperclip-cn' && github.repository_id == '1192887762' && github.ref == 'refs\/heads\/master'$/m);
+    assert.match(body, /github\.repository == 'penclipai\/paperclip-cn'/);
+    assert.match(body, /github\.repository_id == '1192887762'/);
+    assert.match(body, /github\.ref == 'refs\/heads\/master'/);
+    assert.match(body, /needs\.admission\.outputs\.admitted == 'true'/);
     assert.match(body, /^ +SOURCE_SHA: \$\{\{ github.sha \}\}$/m);
     assert.equal(body.match(/^    needs: (.+)$/m)?.[1] ?? null, needs, `${name} prerequisites`);
   }
-  assert.match(bodies.get("source_verified"), /^        run: node --test scripts\/cloud-source-verification.test.mjs scripts\/github-actions-rate-limit.test.mjs scripts\/docker-image-metadata.test.mjs$/m);
+  assert.match(bodies.get("source_verified"), /^        run: node scripts\/cloud-merge-group-receipt\.mjs --require$/m);
+  assert.match(bodies.get("source_verified"), /^        run: node --test scripts\/cloud-source-verification\.test\.mjs scripts\/cloud-merge-group-receipt\.test\.mjs scripts\/github-actions-rate-limit\.test\.mjs scripts\/docker-image-metadata\.test\.mjs packages\/paperclip-runner\/scripts\/render-runner-workflow-evalbook\.test\.mjs$/m);
   assert.match(bodies.get("source_verified"), /echo "Cloud source verified v1: \$SOURCE_SHA"/);
 });

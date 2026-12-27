@@ -8,7 +8,6 @@ import { Button } from "@/components/ui/button";
 import { executionWorkspacesApi } from "../api/execution-workspaces";
 import { instanceSettingsApi } from "../api/instanceSettings";
 import { ProjectWorkspacesContent } from "../components/ProjectWorkspacesContent";
-import { SummarySlotCard } from "../components/SummarySlotCard";
 import { PageSkeleton } from "../components/PageSkeleton";
 import { QueryErrorState, useQueryView } from "../components/QueryView";
 import { useBreadcrumbs } from "../context/BreadcrumbContext";
@@ -118,7 +117,7 @@ export function Workspaces() {
 
   // An outage before the settings load must not redirect away as "disabled".
   if (experimentalSettingsQuery.isLoading || experimentalSettingsView.kind === "reconnecting") {
-    return <PageSkeleton variant="detail" />;
+    return <PageSkeleton variant="list" />;
   }
   // Nor must a failed settings load: with no settings there is no flag to read.
   if (experimentalSettingsView.kind === "error" && experimentalSettingsQuery.data === undefined) {
@@ -143,13 +142,6 @@ export function Workspaces() {
       <div>
         <h2 className="text-xl font-bold">{t("workspaces.title", { defaultValue: "Workspaces" })}</h2>
       </div>
-
-      <SummarySlotCard
-        companyId={selectedCompanyId}
-        scopeKind="workspaces_overview"
-        title={translateInstant("executionWorkspace.summaryTitle")}
-        description={translateInstant("Summarizer tracks workspace activity, live services, and follow-up needs across projects.")}
-      />
 
       {groups.length === 0 ? (
         <p className="text-sm text-muted-foreground">{t("workspaces.empty", { defaultValue: "No workspace activity yet." })}</p>

@@ -48,6 +48,7 @@ import {
   lowTrustBoundaryHasScope,
 } from "@/lib/trust-policy-ui";
 import { queryKeys } from "@/lib/queryKeys";
+import { toolConnectionsQuery } from "@/lib/tools-queries";
 import type {
   AgentPermissions,
   EmailEndpointSummary,
@@ -1210,10 +1211,7 @@ export function EmailConnectionInboxes({
     refetchInterval: 10_000,
   });
   const view = useQueryView(query);
-  const connections = useQuery({
-    queryKey: queryKeys.tools.connections(companyId),
-    queryFn: () => toolsApi.listConnections(companyId),
-  });
+  const connections = useQuery(toolConnectionsQuery(companyId));
   const children = new Set(
     connections.data?.connections
       .filter((c) => c.config?.credentialConnectionId === connectionId)

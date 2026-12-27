@@ -154,7 +154,8 @@ export function CliAuthPage() {
       <Card className="block p-6">
         <h1 className="text-xl font-semibold">{translateInstant("Approve Paperclip CLI access")}</h1>
         <p className="mt-2 text-sm text-muted-foreground">
-          {translateInstant("A local Paperclip CLI process is requesting board access to this instance.")}</p>
+          A CLI client is requesting full user access to the organizations you can access on this instance. Approve only if you started this request in your own terminal.
+        </p>
 
         <div className="mt-5 space-y-3 text-sm">
           <div>
@@ -168,7 +169,7 @@ export function CliAuthPage() {
           <div>
             <div className="text-muted-foreground">{translateInstant("cliAuth.requestedAccess")}</div>
             <div className="text-foreground">
-              {challenge.requestedAccess === "instance_admin_required" ? translateInstant("cliAuth.instanceAdmin") : translateInstant("Board")}
+              {challenge.requestedAccess === "instance_admin_required" ? translateInstant("cliAuth.instanceAdmin") : "User access"}
             </div>
           </div>
           {challenge.requestedCompanyName && (

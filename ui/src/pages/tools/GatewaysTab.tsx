@@ -26,6 +26,7 @@ import { QueryErrorState, useQueryView } from "@/components/QueryView";
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/context/ToastContext";
 import { queryKeys } from "@/lib/queryKeys";
+import { toolProfilesQuery } from "@/lib/tools-queries";
 import { copyTextToClipboard } from "@/lib/clipboard";
 import { LoadingState, RelativeTime, ToolsPageHeader } from "./shared";
 import { describeError } from "@/api/errors";
@@ -97,9 +98,8 @@ function formatOwner(
       `Agent ${shortId(gateway.createdByAgentId)}`
     );
   }
-  if (gateway.createdByUserId)
-    return `Board user ${shortId(gateway.createdByUserId)}`;
-  return "Board";
+  if (gateway.createdByUserId) return `User ${shortId(gateway.createdByUserId)}`;
+  return "User";
 }
 
 function formatScope(
@@ -168,10 +168,7 @@ export function GatewaysTab({ companyId }: { companyId: string }) {
     queryKey: queryKeys.tools.gateways(companyId),
     queryFn: () => toolsApi.listGateways(companyId),
   });
-  const profilesQuery = useQuery({
-    queryKey: queryKeys.tools.profiles(companyId),
-    queryFn: () => toolsApi.listProfiles(companyId),
-  });
+  const profilesQuery = useQuery(toolProfilesQuery(companyId));
   const agentsQuery = useQuery({
     queryKey: queryKeys.agents.list(companyId),
     queryFn: () => agentsApi.list(companyId),

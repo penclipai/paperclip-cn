@@ -1,12 +1,13 @@
+import { uiStyle } from "@/lib/ui-refresh";
 import { DollarSign } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 export type BudgetSidebarMarkerLevel = "healthy" | "warning" | "critical";
 
 const levelClasses: Record<BudgetSidebarMarkerLevel, string> = {
-  healthy: "bg-emerald-500/90 text-white",
-  warning: "bg-amber-500/95 text-amber-950",
-  critical: "bg-red-500/90 text-white",
+  healthy: uiStyle("bg-emerald-500/90 text-white", "bg-success text-background"),
+  warning: uiStyle("bg-amber-500/95 text-amber-950", "bg-warning text-background"),
+  critical: uiStyle("bg-red-500/90 text-white", "bg-destructive text-destructive-foreground"),
 };
 
 const defaultTitleKeys: Record<BudgetSidebarMarkerLevel, { key: string; defaultValue: string }> = {

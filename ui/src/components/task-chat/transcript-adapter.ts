@@ -18,6 +18,7 @@ import type {
   TaskChatTurnChildItem,
   TaskChatTurnItem,
   TaskChatProviderActivityItem,
+  TaskChatProtocolChild,
   TaskChatProtocolDetail,
   TaskChatProtocolItem,
   TaskChatProtocolStep,
@@ -57,6 +58,33 @@ export interface TranscriptTimeSegment {
   entries: TranscriptEntry[];
 }
 
+export function unclassifiedTextAsProgress(items: readonly TaskChatItem[]): TaskChatItem[] {
+  return items.map((item) => item.kind === "message" && (item.channel == null || item.channel === "unknown")
+    ? { ...item, channel: "progress" }
+    : item);
+}
+
+export function steeredTimelineMs(entries: readonly TranscriptEntry[], running: boolean): (entry: TranscriptEntry) => number {
+  const entryMs = (entry: TranscriptEntry) => {
+    const parsed = Date.parse(entry.ts);
+    return Number.isFinite(parsed) ? parsed : 0;
+  };
+  const finishedMs = new Map<string, number>();
+  const messageMs = new Map<string, number>();
+  for (const entry of entries) {
+    if (entry.kind === "assistant" && entry.itemId && !messageMs.has(entry.itemId)) {
+      const startedMs = entry.startedTs ? Date.parse(entry.startedTs) : NaN;
+      messageMs.set(entry.itemId, Number.isFinite(startedMs) ? startedMs : entryMs(entry));
+    }
+    if (entry.kind === "tool_result" && !entry.delta) finishedMs.set(entry.toolUseId, entryMs(entry));
+  }
+  return (entry) => {
+    if (entry.kind === "assistant" && entry.itemId) return messageMs.get(entry.itemId) ?? entryMs(entry);
+    if ((entry.kind !== "tool_call" && entry.kind !== "tool_result" && entry.kind !== "diff") || !entry.toolUseId) return entryMs(entry);
+    return finishedMs.get(entry.toolUseId) ?? (running ? Number.MAX_SAFE_INTEGER : entryMs(entry));
+  };
+}
+
 /**
  * Split one provider run at durable in-turn input timestamps. Each boundary
  * belongs to the segment after it, so a steering acknowledgement can stay in
@@ -67,6 +95,10 @@ export function splitTranscriptAtAnchors(
   entries: readonly TranscriptEntry[],
   startMs: number,
   rawAnchors: readonly number[],
+  timelineMs: (entry: TranscriptEntry) => number = (entry) => {
+    const parsed = Date.parse(entry.ts);
+    return Number.isFinite(parsed) ? parsed : 0;
+  },
 ): TranscriptTimeSegment[] {
   const anchors = [...new Set(rawAnchors.filter(Number.isFinite))].sort(
     (a, b) => a - b,
@@ -86,8 +118,7 @@ export function splitTranscriptAtAnchors(
       startMs: segmentStartMs,
       endMs: segmentEndMs,
       entries: entries.filter((entry) => {
-        const parsed = Date.parse(entry.ts);
-        const entryMs = Number.isFinite(parsed) ? parsed : 0;
+        const entryMs = timelineMs(entry);
         const afterStart = index === 0 || entryMs >= segmentStartMs;
         return afterStart && entryMs < segmentEndMs;
       }),
@@ -612,10 +643,48 @@ function meaningfulProviderToolSummary(value: string | undefined): boolean {
  * output, while earlier identity/progress fields survive when later frames
  * omit them or carry ACPX's literal `tool call` placeholder.
  */
+function mergeDelegationChildren(
+  previous: readonly TaskChatProtocolChild[],
+  incoming: readonly TaskChatProtocolChild[],
+): TaskChatProtocolChild[] {
+  if (incoming.length === 0) return [...previous];
+  const previousById = new Map(previous.map((child) => [child.id, child]));
+  const singleFallback =
+    previous.length === 1 && incoming.length === 1 ? previous[0] : undefined;
+  return incoming.map((child) => {
+    const prev = previousById.get(child.id) ?? singleFallback;
+    if (!prev) return child;
+    const role = child.role ?? prev.role;
+    const model = child.model ?? prev.model;
+    const summary = child.summary ?? prev.summary;
+    const prompt = child.prompt ?? prev.prompt;
+    const result = child.result ?? prev.result;
+    return {
+      ...child,
+      title: role ?? (child.title !== "Subagent" ? child.title : prev.title),
+      role,
+      model,
+      summary,
+      prompt,
+      result,
+      metadata: [model, child.progress].filter(Boolean).join(" · ") || undefined,
+    };
+  });
+}
+
 function mergeProviderActivityItem(
   previous: TaskChatProviderActivityItem,
   incoming: TaskChatProviderActivityItem,
 ): TaskChatProviderActivityItem {
+  if (previous.family === "delegation" && incoming.family === "delegation") {
+    return {
+      ...incoming,
+      id: previous.id,
+      startedAt: previous.startedAt ?? incoming.startedAt,
+      ...(previous.startedAtMs != null ? { startedAtMs: previous.startedAtMs } : {}),
+      children: mergeDelegationChildren(previous.children, incoming.children),
+    };
+  }
   if (
     previous.family !== "tool_execution" ||
     incoming.family !== "tool_execution"
@@ -879,6 +948,7 @@ export function transcriptToTaskChatItems(
             author: "agent",
             authorName: agentName,
             text: entry.text,
+            ...(channel === "final" ? { sourceRunId: runId } : {}),
             channel,
             streaming: running,
             // Explicit final-answer items stream durably. Unclassified text
@@ -1193,6 +1263,7 @@ export function transcriptToTaskChatItems(
           ...(entry.acceptedResponseWake
             ? { acceptedResponseWake: entry.acceptedResponseWake }
             : {}),
+          ...(entry.summaryIsReply ? { summaryIsReply: true } : {}),
         });
         resetInline();
         break;
@@ -1343,6 +1414,57 @@ export function settledCompactionMarkers(
     markers.push(contextCompactedMarker(entry, `${runId}:compaction:${String(entry.payload.compactionId ?? "")}:${index}`));
   });
   return markers;
+}
+
+/**
+ * Collapse back-to-back `context_compacted` dividers that have no visible
+ * message or activity between them into a single counted divider, keeping
+ * the latest timestamp and the most recent token transition detail.
+ */
+function collapseConsecutiveCompactionMarkers<T extends TaskChatItem | TaskChatTurnChildItem>(
+  items: readonly T[],
+): T[] {
+  const result: T[] = [];
+  let index = 0;
+  while (index < items.length) {
+    const item = items[index]!;
+    if (item.kind !== "marker" || item.variant !== "context_compacted") {
+      result.push(item);
+      index += 1;
+      continue;
+    }
+    let end = index + 1;
+    while (end < items.length) {
+      const next = items[end]!;
+      if (next.kind === "marker" && next.variant === "context_compacted") {
+        end += 1;
+      } else {
+        break;
+      }
+    }
+    const count = end - index;
+    if (count === 1) {
+      result.push(item);
+    } else {
+      const last = items[end - 1] as TaskChatMarkerItem;
+      let detail: string | undefined;
+      for (let cursor = end - 1; cursor >= index; cursor -= 1) {
+        const candidate = (items[cursor] as TaskChatMarkerItem).detail;
+        if (candidate) {
+          detail = candidate;
+          break;
+        }
+      }
+      result.push({
+        ...item,
+        label: `Context compacted (${count}×)`,
+        ...(detail ? { detail } : {}),
+        createdAtIso: last.createdAtIso ?? item.createdAtIso,
+      } as T);
+    }
+    index = end;
+  }
+  return result;
 }
 
 /**
@@ -1701,6 +1823,7 @@ export function paperclipRunnerFinalResponse(
     // It streamed into view while the turn was live; dropping it on settle
     // makes the conversation flash and lose that reply. Wait stubs are
     // skipped, not terminal: a provider may echo one after its reply.
+    const summaryIsReply = yieldedResults.some((result) => result.summaryIsReply);
     const waitSummaries = [
       options?.waitSummary,
       ...yieldedResults.map((result) => result.summary),
@@ -1708,7 +1831,7 @@ export function paperclipRunnerFinalResponse(
     for (let index = parsed.length - 1; index >= 0; index -= 1) {
       const item = parsed[index];
       if (item.kind !== "message" || item.channel !== "final") continue;
-      if (isYieldedWaitStub(item.text, waitSummaries)) continue;
+      if (summaryIsReply ? !item.text.trim() : isYieldedWaitStub(item.text, waitSummaries)) continue;
       return item;
     }
     return undefined;
@@ -2287,7 +2410,7 @@ export function buildTurnTimelineRows(
     if (row.kind === "activity_phase") row.summary = phaseSummary(row.items);
   }
   if (running && current && meaningful.includes(current)) current.active = true;
-  return meaningful;
+  return collapseConsecutiveCompactionMarkers(meaningful);
 }
 
 /**
@@ -2330,7 +2453,7 @@ export function buildActivityPhases(
   );
 }
 
-function formatDurationLabel(ms: number): string | undefined {
+export function formatDurationLabel(ms: number): string | undefined {
   if (!Number.isFinite(ms) || ms <= 0) return undefined;
   const totalSec = Math.round(ms / 1000);
   if (totalSec < 1) return "1s";
@@ -2470,7 +2593,7 @@ export function assembleThreadItems(
     if (following) out.push(...following);
   }
   while (next < unanchored.length) out.push(unanchored[next++].turn);
-  return out;
+  return collapseConsecutiveCompactionMarkers(out);
 }
 
 /** Stable id of the description-as-first-bubble item (PAP-375). */
@@ -2497,6 +2620,12 @@ export interface SettledTurnMergeMeta {
   agentKey: string;
   /** Display name, used to keep another agent's bubble from bridging a merge. */
   agentName?: string;
+  /**
+   * Explicit reply comment id this turn anchored to (`null` = unanchored).
+   * Keeps unanchored or mismatched standaloneHeader turns from attaching above
+   * an earlier agent bubble and inverting chronology.
+   */
+  anchorCommentId: string | null;
   parts: TurnSummaryPart[];
 }
 
@@ -2541,6 +2670,15 @@ export function coalesceSettledTurns(
   let heldIdx = -1; // index in `out` of the last mergeable settled turn
   for (const item of items) {
     if (item.kind === "turn" && item.settled) {
+      // Paperclip Runner turns own an open chronological timeline rendered
+      // above their reply bubble (`beforeTurn`), including progress commentary.
+      // Never coalesce them across runs or replies: doing so steals earlier
+      // runs' timelines and stacks every prior commentary onto the newest reply.
+      if (item.standaloneHeader) {
+        out.push(item);
+        heldIdx = -1;
+        continue;
+      }
       const meta = metaFor(item.id);
       const held = heldIdx >= 0 ? (out[heldIdx] as TaskChatTurnItem) : null;
       const heldMeta = held ? metaFor(held.id) : undefined;
@@ -2557,6 +2695,7 @@ export function coalesceSettledTurns(
         const mcpStartupFailures = mergeMcpStartupFailures(held.mcpStartupFailures, item.mcpStartupFailures);
         out.push({
           ...held,
+          sourceRunId: item.sourceRunId ?? held.sourceRunId,
           items: [...held.items, ...item.items],
           ...(mcpStartupFailures ? { mcpStartupFailures } : {}),
           finalResponse: item.finalResponse ?? held.finalResponse,
@@ -2571,7 +2710,12 @@ export function coalesceSettledTurns(
       continue;
     }
     out.push(item);
-    if (item.kind === "message" && item.author === "agent") {
+    if (
+      item.kind === "message" &&
+      item.author === "agent" &&
+      item.origin !== "fast_response" &&
+      !item.chatMessage
+    ) {
       // The same agent's reply bubble sits between its runs — keep merging
       // across it. A different agent's bubble ends the run of turns.
       const heldMeta =
@@ -2607,15 +2751,18 @@ export function attachSettledTurns(
     if (
       item.kind === "turn" &&
       item.settled &&
+      !item.finalResponse &&
       prev?.kind === "message" &&
       prev.author === "agent" &&
       prev.origin !== "fast_response" &&
+      !prev.chatMessage &&
       !prev.interstitial &&
       !prev.streaming &&
       prev.attachedTurn == null
     ) {
       const meta = metaById.get(item.id);
-      if (meta != null && sameTurnAgent(meta, prev)) {
+      const standaloneOwnershipMatches = !item.standaloneHeader || meta?.anchorCommentId === prev.id;
+      if (meta != null && sameTurnAgent(meta, prev) && standaloneOwnershipMatches) {
         out[out.length - 1] = { ...prev, attachedTurn: item };
         continue;
       }

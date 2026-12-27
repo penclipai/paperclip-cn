@@ -1,6 +1,7 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { serverEnvironmentForRuns } from "@penclipai/adapter-utils/host-process-policy";
 import type {
   AdapterBillingType,
   AdapterEnvironmentCheck,
@@ -36,6 +37,7 @@ import {
   asNumber,
   asString,
   asStringArray,
+  commandPathCandidates,
   parseObject,
 } from "@penclipai/adapter-utils/server-utils";
 import { createWorkspaceRestoreTeardown } from "@penclipai/adapter-utils/workspace-restore-teardown";
@@ -204,9 +206,10 @@ async function prepareCodexRemoteManagedHome(
   }
   // API-key runs do not rotate a subscription refresh token. Keep their
   // sandbox auth out of the shared subscription copy-back path altogether.
+  const serverEnv = await serverEnvironmentForRuns();
   const apiKeyAuth = Boolean(
     env.OPENAI_API_KEY?.trim() || env.CODEX_API_KEY?.trim()
-    || (!input.config.managedAiConnection && (process.env.OPENAI_API_KEY?.trim() || process.env.CODEX_API_KEY?.trim())),
+    || (!input.config.managedAiConnection && (serverEnv.OPENAI_API_KEY?.trim() || serverEnv.CODEX_API_KEY?.trim())),
   );
   // Curated allowlist temp dir (auth/config/skills only); caller owns cleanup.
   const stagedCodexHomeDir = await stageCodexHomeForSync(effectiveCodexHome, { runId });
@@ -385,8 +388,8 @@ export function resolveCodexAcpBillingIdentity(
   const billingType: AdapterBillingType = apiKey ? "api" : "subscription";
   const openAiCompatibleBiller = inferOpenAiCompatibleBiller(mergedEnv, "openai");
   const biller =
-    openAiCompatibleBiller === "openrouter"
-      ? "openrouter"
+    openAiCompatibleBiller === "openrouter" || openAiCompatibleBiller === "boundless"
+      ? openAiCompatibleBiller
       : billingType === "subscription"
       ? "chatgpt"
       : openAiCompatibleBiller ?? "openai";
@@ -440,8 +443,9 @@ async function findCommandOnPath(binName: string): Promise<string | null> {
   const pathValue = process.env.PATH ?? "";
   for (const segment of pathValue.split(path.delimiter)) {
     if (!segment) continue;
-    const candidate = path.join(segment, binName);
-    if (await pathExists(candidate)) return candidate;
+    for (const candidate of commandPathCandidates(segment, binName, { includeBareName: true })) {
+      if (await pathExists(candidate)) return candidate;
+    }
   }
   return null;
 }
@@ -474,7 +478,7 @@ async function commandIsResolvable(
         trimmed,
         target,
         resolveAdapterExecutionTargetCwd(target, asString(input?.config.cwd, ""), process.cwd()),
-        target.transport === "ssh" ? { PATH: process.env.PATH } : process.env,
+        target.transport === "ssh" ? { PATH: process.env.PATH } : {},
       );
       return true;
     } catch {

@@ -1,9 +1,11 @@
+import { uiRefresh, uiStyle } from "@/lib/ui-refresh";
 import { useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import type { IssueWorkProduct } from "@penclipai/shared";
 import { useTranslation } from "react-i18next";
 import type { TFunction } from "i18next";
-import type { IssueWorkProduct } from "@penclipai/shared";
 import { issuesApi } from "../api/issues";
+import { resolveCanonicalIssueId } from "@/lib/issue-alias-cache";
 import { queryKeys } from "../lib/queryKeys";
 import { MarkdownBody } from "./MarkdownBody";
 import { cn } from "../lib/utils";
@@ -72,16 +74,16 @@ function statusBadge(status: string) {
   switch (status) {
     case "active":
     case "draft":
-      return { labelKey: "artifactsPanel.status.inProgress", defaultValue: "In Progress", className: "bg-blue-500/10 text-blue-600 dark:text-blue-400" };
+      return { labelKey: "artifactsPanel.status.inProgress", defaultValue: "In Progress", className: uiStyle("bg-blue-500/10 text-blue-600 dark:text-blue-400", "bg-info-surface text-info") };
     case "ready_for_review":
-      return { labelKey: "artifactsPanel.status.forReview", defaultValue: "For Review", className: "bg-amber-500/10 text-amber-600 dark:text-amber-400" };
+      return { labelKey: "artifactsPanel.status.forReview", defaultValue: "For Review", className: uiStyle("bg-amber-500/10 text-amber-600 dark:text-amber-400", "bg-review-surface text-review") };
     case "approved":
     case "merged":
-      return { labelKey: "artifactsPanel.status.completed", defaultValue: "Completed", className: "bg-green-500/10 text-green-600 dark:text-green-400" };
+      return { labelKey: "artifactsPanel.status.completed", defaultValue: "Completed", className: uiStyle("bg-green-500/10 text-green-600 dark:text-green-400", "bg-success-surface text-success") };
     case "changes_requested":
-      return { labelKey: "artifactsPanel.status.changesRequested", defaultValue: "Changes Requested", className: "bg-orange-500/10 text-orange-600 dark:text-orange-400" };
+      return { labelKey: "artifactsPanel.status.changesRequested", defaultValue: "Changes Requested", className: uiStyle("bg-orange-500/10 text-orange-600 dark:text-orange-400", "bg-warning-surface text-warning") };
     case "failed":
-      return { labelKey: "artifactsPanel.status.failed", defaultValue: "Failed", className: "bg-red-500/10 text-red-600 dark:text-red-400" };
+      return { labelKey: "artifactsPanel.status.failed", defaultValue: "Failed", className: uiStyle("bg-red-500/10 text-red-600 dark:text-red-400", "bg-danger-surface text-destructive") };
     default:
       return { labelKey: null, defaultValue: status, className: "bg-muted text-muted-foreground" };
   }
@@ -95,12 +97,14 @@ function workProductTypeLabel(type: string, t: TFunction<"common">) {
 
 export function ArtifactsPanel({ taskId, isAgentWorking, openDocKey, openDocTitle, onClearOpenDoc, onApprove, onReject }: ArtifactsPanelProps) {
   const { t } = useTranslation();
+  const queryClient = useQueryClient();
+  const canonicalTaskId = resolveCanonicalIssueId(queryClient, taskId) ?? taskId;
   const [filter, setFilter] = useState<FilterValue>("all");
   const [viewingDoc, setViewingDoc] = useState<{ key: string; title: string } | null>(null);
 
   const { data: workProducts, isLoading } = useQuery({
-    queryKey: queryKeys.issues.workProducts(taskId),
-    queryFn: () => issuesApi.listWorkProducts(taskId),
+    queryKey: queryKeys.issues.workProducts(canonicalTaskId),
+    queryFn: () => issuesApi.listWorkProducts(canonicalTaskId),
     refetchInterval: 5000,
   });
 
@@ -125,7 +129,7 @@ export function ArtifactsPanel({ taskId, isAgentWorking, openDocKey, openDocTitl
   if (effectiveViewingDoc) {
     return (
       <DocumentViewer
-        taskId={taskId}
+        taskId={canonicalTaskId}
         docKey={effectiveViewingDoc.key}
         title={effectiveViewingDoc.title}
         onBack={handleBack}
@@ -204,8 +208,8 @@ export function ArtifactsPanel({ taskId, isAgentWorking, openDocKey, openDocTitl
                     {showGenerating ? (
                       <div className="mt-0.5 shrink-0">
                         <span className="relative flex h-4 w-4">
-                          <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-blue-400 opacity-75" />
-                          <span className="relative inline-flex rounded-full h-4 w-4 bg-blue-500" />
+                          <span className={`animate-ping absolute inline-flex h-full w-full rounded-full ${uiStyle("bg-blue-400", "bg-interactive")} opacity-75`} />
+                          <span className={uiStyle("relative inline-flex rounded-full h-4 w-4 bg-blue-500", "relative inline-flex rounded-full h-4 w-4 bg-interactive")} />
                         </span>
                       </div>
                     ) : (
@@ -223,7 +227,7 @@ export function ArtifactsPanel({ taskId, isAgentWorking, openDocKey, openDocTitl
                           {workProductTypeLabel(wp.type, t)}
                         </span>
                         {showGenerating ? (
-                          <Badge variant="ghost" className="[&>svg]:size-2.5 text-(length:--text-nano) px-1.5 bg-blue-500/10 text-blue-600 dark:text-blue-400">
+                          <Badge variant="ghost" className={`[&>svg]:size-2.5 text-(length:--text-nano) px-1.5 ${uiStyle("bg-blue-500/10 text-blue-600 dark:text-blue-400", "bg-info-surface text-info")}`}>
                             <Loader2 className="h-2.5 w-2.5 animate-spin" />
                             {t("artifactsPanel.generating", { defaultValue: "Generating..." })}
                           </Badge>
@@ -312,10 +316,10 @@ function DocumentViewer({
         <div className="border-t border-border px-4 py-3 bg-background shrink-0">
           <p className="text-(length:--text-micro) text-muted-foreground mb-2">{t("artifactsPanel.needsReview", { defaultValue: "This document needs your review." })}</p>
           <div className="flex items-center gap-3">
-            <Button size="lg" className="h-11 px-8 text-base font-semibold flex-1 rounded-lg bg-green-700 hover:bg-green-800 text-white border-0" onClick={onApprove}>
-              {t("Approve", { defaultValue: "Approve" })}
+            <Button size="lg" className={uiStyle("h-11 px-8 text-base font-semibold flex-1 rounded-lg bg-green-700 hover:bg-green-800 text-white border-0", "h-11 px-8 text-base font-semibold flex-1 rounded-lg")} onClick={onApprove}>
+              Approve
             </Button>
-            <Button size="lg" className="h-11 px-8 text-base font-semibold flex-1 rounded-lg bg-red-900 hover:bg-red-950 text-white border-0" onClick={() => {
+            <Button size="lg" className={cn("h-11 px-8 text-base font-semibold flex-1 rounded-lg", !uiRefresh && "bg-red-900 hover:bg-red-950 text-white border-0")} variant={uiRefresh ? "destructive" : "default"} onClick={() => {
               onReject?.();
               onBack();
             }}>
@@ -325,21 +329,21 @@ function DocumentViewer({
         </div>
       )}
       {isApproved && (
-        <div className="border-t border-green-500/30 bg-green-500/5 px-4 py-3 shrink-0">
+        <div className={`border-t ${uiStyle("border-green-500/30 bg-green-500/5", "border-success/30 bg-success-surface")} px-4 py-3 shrink-0`}>
           <div className="flex items-center gap-2">
-            <CheckCircle2 className="h-4 w-4 text-green-500" />
-            <p className="text-(length:--text-compact) font-medium text-green-700 dark:text-green-400">
-              {t("artifactsPanel.approvedHireTasksCreated", { defaultValue: "Approved — hire tasks created" })}
+            <CheckCircle2 className={uiStyle("h-4 w-4 text-green-500", "h-4 w-4 text-success")} />
+            <p className={`text-(length:--text-compact) font-medium ${uiStyle("text-green-700 dark:text-green-400", "text-success")}`}>
+              Approved — hire tasks created
             </p>
           </div>
         </div>
       )}
       {isRejected && (
-        <div className="border-t border-orange-500/30 bg-orange-500/5 px-4 py-3 shrink-0">
+        <div className={`border-t ${uiStyle("border-orange-500/30 bg-orange-500/5", "border-warning/30 bg-warning-surface")} px-4 py-3 shrink-0`}>
           <div className="flex items-center gap-2">
-            <XCircle className="h-4 w-4 text-orange-500" />
-            <p className="text-(length:--text-compact) font-medium text-orange-700 dark:text-orange-400">
-              {t("artifactsPanel.changesRequestedCeoRevising", { defaultValue: "Changes requested — CEO is revising" })}
+            <XCircle className={uiStyle("h-4 w-4 text-orange-500", "h-4 w-4 text-warning")} />
+            <p className={`text-(length:--text-compact) font-medium ${uiStyle("text-orange-700 dark:text-orange-400", "text-warning")}`}>
+              Changes requested — CEO is revising
             </p>
           </div>
         </div>

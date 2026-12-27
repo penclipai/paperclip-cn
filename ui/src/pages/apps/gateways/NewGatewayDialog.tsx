@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import type { ToolMcpGatewayContextScopeType, ToolProfileWithDetails } from "@penclipai/shared";
 import { toolsApi } from "@/api/tools";
+import { toolProfilesQuery } from "@/lib/tools-queries";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -14,7 +15,6 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { useToast } from "@/context/ToastContext";
-import { queryKeys } from "@/lib/queryKeys";
 import { allowedToolsLabel } from "./gateway-helpers";
 import { describeError } from "@/api/errors";
 import { ANALYTICS_MASK_CLASS } from "@/lib/analytics/privacy";
@@ -46,8 +46,7 @@ export function NewGatewayDialog({
   const [profileId, setProfileId] = useState("");
 
   const profilesQuery = useQuery({
-    queryKey: queryKeys.tools.profiles(companyId),
-    queryFn: () => toolsApi.listProfiles(companyId),
+    ...toolProfilesQuery(companyId),
     enabled: open,
   });
   const activeProfiles = (profilesQuery.data?.profiles ?? []).filter(

@@ -3,19 +3,20 @@ import type { DecisionHistoryItem } from "@penclipai/shared";
 import { useTranslation } from "react-i18next";
 import { decisionHistoryContext, decisionHistoryHeadline } from "@/lib/coordinator-attention";
 import { ANALYTICS_MASK_CLASS } from "@/lib/analytics/privacy";
-import { cn, formatDateTime } from "@/lib/utils";
+import { cn , formatDateTime } from "@/lib/utils";
+import { NeedsYouAnchor } from "./NeedsYouCardKit";
 
 /** A recorded decision links to its context; it is not a second approval form. */
 export function CoordinatorDecisionReceipt({ item, onOpen, userLabelMap, showTimestamp = false }: {
   item: DecisionHistoryItem;
-  onOpen: (href: string) => void;
+  onOpen?: (href: string) => void;
   showTimestamp?: boolean;
   /** Names the person a different person answered for ("for @dotta"; PAP-749 plan §6). */
   userLabelMap?: ReadonlyMap<string, string> | null;
 }) {
   const { t } = useTranslation();
   const handledFor = item.handledForUserId ? userLabelMap?.get(item.handledForUserId) ?? t("decisions.someoneElse", { defaultValue: "someone else" }) : null;
-  return <button type="button" onClick={() => onOpen(item.href)} data-decision-history-item={item.id} className="coordinator-decision-receipt flex w-full items-center gap-3 rounded-xl border border-border bg-card p-4 text-left hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+  return <NeedsYouAnchor href={item.href} onPlainClick={onOpen ? (event) => { event.preventDefault(); onOpen(item.href); } : undefined} data-decision-history-item={item.id} className="coordinator-decision-receipt flex w-full items-center gap-3 rounded-xl border border-border bg-card p-4 text-left hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
     <Check className="size-4 shrink-0 text-muted-foreground" aria-hidden />
     <span className={cn("min-w-0 flex-1 space-y-1", ANALYTICS_MASK_CLASS)}>
       <span className="block text-sm font-medium">{decisionHistoryHeadline(item, userLabelMap)}{handledFor ? <span className="font-normal text-muted-foreground">{t("decisions.receipt.forUser", { user: handledFor, defaultValue: ` · for @${handledFor}` })}</span> : null}</span>
@@ -25,5 +26,5 @@ export function CoordinatorDecisionReceipt({ item, onOpen, userLabelMap, showTim
       {showTimestamp && <time className="block text-xs tabular-nums text-muted-foreground" dateTime={item.resolvedAt}>{formatDateTime(item.resolvedAt)}</time>}
     </span>
     <ArrowUpRight className="size-4 shrink-0 text-muted-foreground" aria-hidden />
-  </button>;
+  </NeedsYouAnchor>;
 }

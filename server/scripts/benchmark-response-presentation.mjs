@@ -114,7 +114,7 @@ try {
   writeFileSync(path.join(root, integration), original.replace(anchor, benchmark + anchor));
   const log = openSync(path.join(output, "vitest.log"), "wx");
   try {
-    const result = spawnSync("pnpm", ["exec", "vitest", "run", "--project", "@paperclipai/server", integration,
+    const result = spawnSync("pnpm", ["exec", "vitest", "run", "--project", "@penclipai/server", integration,
       "-t", "measures equivalent completed accepted-response work without artificial sleeps"],
       { cwd: root, env, stdio: ["ignore", log, log] });
     if (result.error) throw result.error;

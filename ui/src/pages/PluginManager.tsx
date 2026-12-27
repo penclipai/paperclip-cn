@@ -6,6 +6,7 @@ import { useTranslation } from "react-i18next";
  *
  * @see PLUGIN_SPEC.md §9 — Plugin Marketplace / Manager
  */
+import { uiStyle } from "@/lib/ui-refresh";
 import { useEffect, useMemo, useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import type { PluginRecord } from "@penclipai/shared";
@@ -14,8 +15,10 @@ import { AlertTriangle, FlaskConical, Plus, Power, Puzzle, Settings, Trash } fro
 import { useCompany } from "@/context/CompanyContext";
 import { useBreadcrumbs } from "@/context/BreadcrumbContext";
 import { pluginsApi } from "@/api/plugins";
+import { invalidatePluginLifecycleQueries } from "@/lib/ai-connections-query";
 import { queryKeys } from "@/lib/queryKeys";
-import { QueryErrorState, useQueryView } from "@/components/QueryView";
+import { isQueryViewSettled, QueryErrorState, useQueryView } from "@/components/QueryView";
+import { usePageContentReady } from "@/hooks/usePageContentReady";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -66,7 +69,7 @@ function ExperimentalBadge() {
   return (
     <Badge
       variant="outline"
-      className="border-amber-500/30 bg-amber-500/10 text-amber-700 hover:bg-amber-500/10 dark:text-amber-200"
+      className={uiStyle("border-amber-500/30 bg-amber-500/10 text-amber-700 hover:bg-amber-500/10 dark:text-amber-200", "border-warning/30 bg-warning-surface text-warning hover:bg-warning/15")}
     >
       {translateInstant("Experimental")}</Badge>
   );
@@ -113,20 +116,26 @@ export function PluginManager() {
   const pluginsQuery = useQuery({
     queryKey: queryKeys.plugins.all,
     queryFn: () => pluginsApi.list(),
+    staleTime: 60_000,
+    refetchOnWindowFocus: false,
   });
-  const { data: plugins, isLoading, error } = pluginsQuery;
+  const { data: plugins, isLoading } = pluginsQuery;
   const pluginsView = useQueryView(pluginsQuery);
 
   const bundledQuery = useQuery({
     queryKey: queryKeys.plugins.examples,
     queryFn: () => pluginsApi.listBundled(),
+    staleTime: 60_000,
+    refetchOnWindowFocus: false,
   });
   const bundledView = useQueryView(bundledQuery);
+  usePageContentReady(
+    pluginsView.kind === "error" ||
+      (isQueryViewSettled(pluginsView.kind) && isQueryViewSettled(bundledView.kind)),
+  );
 
   const invalidatePluginQueries = () => {
-    queryClient.invalidateQueries({ queryKey: queryKeys.plugins.all });
-    queryClient.invalidateQueries({ queryKey: queryKeys.plugins.examples });
-    queryClient.invalidateQueries({ queryKey: queryKeys.plugins.uiContributions });
+    invalidatePluginLifecycleQueries(queryClient);
   };
 
   const installMutation = useMutation({
@@ -193,14 +202,18 @@ export function PluginManager() {
     [installedPlugins]
   );
 
-  if (isLoading || pluginsView.kind === "reconnecting") {
+  if (
+    isLoading ||
+    pluginsView.kind === "reconnecting" ||
+    (pluginsView.kind !== "error" && (bundledQuery.isLoading || bundledView.kind === "reconnecting"))
+  ) {
     return <div className="p-4 text-sm text-muted-foreground">{translateInstant("Loading plugins...")}</div>;
   }
   if (pluginsView.kind === "error") {
     return (
       <QueryErrorState
         size="page"
-        error={error}
+        error={pluginsView.error}
         action="load plugins"
         onRetry={pluginsView.retry}
         retrying={pluginsView.isFetching}
@@ -253,9 +266,9 @@ export function PluginManager() {
         </Dialog>
       </div>
 
-      <div className="rounded-lg border border-amber-500/30 bg-amber-500/5 px-4 py-3">
+      <div className={`rounded-lg border ${uiStyle("border-amber-500/30 bg-amber-500/5", "border-warning/30 bg-warning-surface")} px-4 py-3`}>
         <div className="flex items-start gap-3">
-          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-700" />
+          <AlertTriangle className={uiStyle("mt-0.5 h-4 w-4 shrink-0 text-amber-700", "mt-0.5 h-4 w-4 shrink-0 text-warning")} />
           <div className="space-y-1 text-sm">
             <p className="font-medium text-foreground">{translateInstant("System plugins are alpha.")}</p>
             <p className="text-muted-foreground">
@@ -281,7 +294,7 @@ export function PluginManager() {
           <div className="text-sm text-muted-foreground">{translateInstant("Loading bundled plugins...")}</div>
         ) : bundledView.kind === "error" ? (
           <QueryErrorState
-            error={bundledQuery.error}
+            error={bundledView.error}
             action="load bundled plugins"
             onRetry={bundledView.retry}
             retrying={bundledView.isFetching}
@@ -316,7 +329,7 @@ export function PluginManager() {
                         {installedPlugin ? (
                           <Badge
                             variant={installedPlugin.status === "ready" ? "default" : "secondary"}
-                            className={installedPlugin.status === "ready" ? "bg-green-600 hover:bg-green-700" : ""}
+                            className={installedPlugin.status === "ready" ? uiStyle("bg-green-600 hover:bg-green-700", "bg-success-surface text-success border-success/30") : ""}
                           >
                             {translateInstant(`pluginManager.status.${installedPlugin.status}`, { defaultValue: installedPlugin.status })}
                           </Badge>
@@ -425,15 +438,15 @@ export function PluginManager() {
                       {plugin.manifestJson.description || translateInstant("No description provided.")}
                     </p>
                     {plugin.status === "error" && (
-                      <div className="mt-3 rounded-md border border-red-500/25 bg-red-500/[0.06] px-3 py-2">
+                      <div className={`mt-3 rounded-md border ${uiStyle("border-red-500/25 bg-red-500/[0.06]", "border-destructive/30 bg-danger-surface")} px-3 py-2`}>
                         <div className="flex flex-wrap items-start gap-3">
                           <div className="min-w-0 flex-1">
-                            <div className="flex items-center gap-2 text-sm font-medium text-red-700 dark:text-red-300">
+                            <div className={`flex items-center gap-2 text-sm font-medium ${uiStyle("text-red-700 dark:text-red-300", "text-destructive")}`}>
                               <AlertTriangle className="h-4 w-4 shrink-0" />
                               <span>{translateInstant("Plugin error")}</span>
                             </div>
                             <p
-                              className="mt-1 text-sm text-red-700/90 dark:text-red-200/90 break-words"
+                              className={uiStyle("mt-1 text-sm text-red-700/90 dark:text-red-200/90 break-words", "mt-1 text-sm text-destructive break-words")}
                               title={plugin.lastError ?? undefined}
                             >
                               {errorSummaryByPluginId.get(plugin.id)}
@@ -442,7 +455,7 @@ export function PluginManager() {
                           <Button
                             variant="outline"
                             size="sm"
-                            className="border-red-500/30 bg-background/60 text-red-700 hover:bg-red-500/10 hover:text-red-800 dark:text-red-200 dark:hover:text-red-100"
+                            className={uiStyle("border-red-500/30 bg-background/60 text-red-700 hover:bg-red-500/10 hover:text-red-800 dark:text-red-200 dark:hover:text-red-100", "border-destructive/30 bg-background/60 text-destructive hover:bg-destructive/15 hover:text-foreground")}
                             onClick={() => setErrorDetailsPlugin(plugin)}
                           >
                             {translateInstant("View full error")}</Button>
@@ -463,7 +476,7 @@ export function PluginManager() {
                           }
                           className={cn(
                             "shrink-0",
-                            plugin.status === "ready" ? "bg-green-600 hover:bg-green-700" : ""
+                            plugin.status === "ready" ? uiStyle("bg-green-600 hover:bg-green-700", "bg-success-surface text-success border-success/30") : ""
                           )}
                         >
                           {translateInstant(`pluginManager.status.${plugin.status}`, { defaultValue: plugin.status })}
@@ -482,7 +495,7 @@ export function PluginManager() {
                           }}
                           disabled={enableMutation.isPending || disableMutation.isPending}
                         >
-                          <Power className={cn("h-4 w-4", plugin.status === "ready" ? "text-green-600" : "")} />
+                          <Power className={cn("h-4 w-4", plugin.status === "ready" ? uiStyle("text-green-600", "text-success") : "")} />
                         </Button>
                         <Button
                           variant="outline"
@@ -553,13 +566,14 @@ export function PluginManager() {
               {errorDetailsPlugin?.manifestJson.displayName ?? errorDetailsPlugin?.packageName ?? translateInstant("Plugin")} {translateInstant("hit an error state.")}</DialogDescription>
           </DialogHeader>
           <div className="space-y-4">
-            <div className="rounded-md border border-red-500/25 bg-red-500/[0.06] px-4 py-3">
+            <div className={`rounded-md border ${uiStyle("border-red-500/25 bg-red-500/[0.06]", "border-destructive/30 bg-danger-surface")} px-4 py-3`}>
               <div className="flex items-start gap-3">
-                <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-red-700 dark:text-red-300" />
+                <AlertTriangle className={uiStyle("mt-0.5 h-4 w-4 shrink-0 text-red-700 dark:text-red-300", "mt-0.5 h-4 w-4 shrink-0 text-destructive")} />
                 <div className="space-y-1 text-sm">
-                  <p className="font-medium text-red-700 dark:text-red-300">
-                    {translateInstant("What errored")}</p>
-                  <p className="text-red-700/90 dark:text-red-200/90 break-words">
+                  <p className={uiStyle("font-medium text-red-700 dark:text-red-300", "font-medium text-destructive")}>
+                    {translateInstant("What errored")}
+                  </p>
+                  <p className={uiStyle("text-red-700/90 dark:text-red-200/90 break-words", "text-destructive break-words")}>
                     {errorDetailsPlugin ? getPluginErrorSummary(errorDetailsPlugin) : translateInstant("No error summary available.")}
                   </p>
                 </div>

@@ -1,3 +1,4 @@
+import { uiStyle } from "@/lib/ui-refresh";
 import { useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
@@ -7,6 +8,7 @@ import { Link } from "@/lib/router";
 import { issuesApi } from "../api/issues";
 import { queryKeys } from "../lib/queryKeys";
 import { cn, formatDateTime, relativeTime } from "../lib/utils";
+import { ANALYTICS_WORK_CONTENT_CLASS } from "@/lib/analytics/privacy";
 
 interface IssuePlanDecompositionsSectionProps {
   issueId: string;
@@ -18,14 +20,14 @@ function StatusBadge({ status }: { status: AcceptedPlanDecompositionSummary["sta
   const { t } = useTranslation();
   if (status === "completed") {
     return (
-      <span className="inline-flex items-center gap-1 rounded-sm border border-emerald-500/50 bg-emerald-500/10 px-2 py-0.5 text-(length:--text-micro) font-medium text-emerald-900 dark:text-emerald-100">
+      <span className={`inline-flex items-center gap-1 rounded-sm border ${uiStyle("border-emerald-500/50 bg-emerald-500/10 px-2 py-0.5 text-(length:--text-micro) font-medium text-emerald-900 dark:text-emerald-100", "border-success/30 bg-success-surface px-2 py-0.5 text-(length:--text-micro) font-medium text-success")}`}>
         <CheckCircle2 className="h-3 w-3" />
         {t("issuePlanDecomposition.completed", { defaultValue: "Completed" })}
       </span>
     );
   }
   return (
-    <span className="inline-flex items-center gap-1 rounded-sm border border-amber-500/50 bg-amber-500/10 px-2 py-0.5 text-(length:--text-micro) font-medium text-amber-900 dark:text-amber-100">
+    <span className={`inline-flex items-center gap-1 rounded-sm border ${uiStyle("border-amber-500/50 bg-amber-500/10 px-2 py-0.5 text-(length:--text-micro) font-medium text-amber-900 dark:text-amber-100", "border-warning/30 bg-warning-surface px-2 py-0.5 text-(length:--text-micro) font-medium text-warning")}`}>
       <Loader2 className="h-3 w-3 animate-spin" />
       {t("issuePlanDecomposition.inFlight", { defaultValue: "In flight" })}
     </span>
@@ -132,7 +134,7 @@ export function IssuePlanDecompositionsSection({
                 </span>
                 {record.status === "completed" && requested > 0 ? (
                   <span
-                    className="inline-flex items-center gap-1 rounded-sm border border-sky-500/40 bg-sky-500/10 px-1.5 py-0.5 text-(length:--text-nano) font-medium text-sky-900 dark:text-sky-100"
+                    className={`inline-flex items-center gap-1 rounded-sm border ${uiStyle("border-sky-500/40 bg-sky-500/10 px-1.5 py-0.5 text-(length:--text-nano) font-medium text-sky-900 dark:text-sky-100", "border-info/30 bg-info-surface px-1.5 py-0.5 text-(length:--text-nano) font-medium text-info")}`}
                     title={t("issuePlanDecomposition.idempotentClaimTooltip", {
                       defaultValue: "Repeat attempts with this fingerprint reuse this record instead of creating new children",
                     })}
@@ -196,7 +198,7 @@ export function IssuePlanDecompositionsSection({
                         <span className="font-medium">
                           {child.identifier ?? child.id.slice(0, 8)}
                         </span>
-                        <span className="truncate max-w-(--sz-24ch) text-muted-foreground">
+                        <span className={cn("truncate max-w-(--sz-24ch) text-muted-foreground", ANALYTICS_WORK_CONTENT_CLASS)}>
                           {child.title}
                         </span>
                         <ChevronRight className="h-3 w-3 text-muted-foreground" />

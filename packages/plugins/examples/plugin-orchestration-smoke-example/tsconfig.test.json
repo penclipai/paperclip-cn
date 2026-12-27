@@ -3,7 +3,7 @@
   "compilerOptions": {
     "noEmit": true,
     "paths": {
-      "@paperclipai/shared": ["../../../shared/dist/index.d.ts"]
+      "@penclipai/shared": ["../../../shared/dist/index.d.ts"]
     },
     "types": ["node"],
     "typeRoots": ["../../../../server/node_modules/@types"]

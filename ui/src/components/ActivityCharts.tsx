@@ -1,4 +1,5 @@
 import { useTranslation } from "react-i18next";
+import { uiStyle } from "@/lib/ui-refresh";
 import type { DashboardRunActivityDay, HeartbeatRun } from "@penclipai/shared";
 import { getCurrentLocale, translateInstant } from "../i18n";
 import { translateStatusLabel } from "../lib/i18n-labels";
@@ -102,7 +103,7 @@ export function ChartCard({ title, subtitle, children }: { title: string; subtit
     <div className="border border-border rounded-lg p-4 space-y-3">
       <div>
         <h3 className="text-xs font-medium text-muted-foreground">{title}</h3>
-        {subtitle && <span className="text-(length:--text-nano) text-muted-foreground/60">{subtitle}</span>}
+        {subtitle && <span className={uiStyle("text-(length:--text-nano) text-muted-foreground/60", "text-(length:--text-nano) text-muted-foreground")}>{subtitle}</span>}
       </div>
       {children}
     </div>

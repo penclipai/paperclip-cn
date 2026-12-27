@@ -1,5 +1,6 @@
 import { translateInstant } from "@/i18n";
 import { useTranslation } from "react-i18next";
+import { uiStyle } from "@/lib/ui-refresh";
 import { CsvPreview } from "./CsvPreview";
 import { createUnifiedDiffClassifier, isPatchFile } from "@/lib/patch";
 import { isCsvFile } from "@/lib/csv-preview";
@@ -42,7 +43,7 @@ import {
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
-import { ANALYTICS_MASK_CLASS } from "@/lib/analytics/privacy";
+import { ANALYTICS_WORK_CONTENT_CLASS } from "@/lib/analytics/privacy";
 import { fileResourcesApi } from "@/api/file-resources";
 import { ApiError } from "@/api/client";
 import { queryViewKind } from "@/components/QueryView";
@@ -57,6 +58,11 @@ import { WorkspaceFileMarkdownBody } from "@/components/WorkspaceFileMarkdownBod
 import { HtmlArtifactPreview } from "@/components/HtmlArtifactPreview";
 import { FilePreviewModeToggle, type FilePreviewMode } from "@/components/FilePreviewModeToggle";
 import { isHtmlPreview } from "@/lib/html-preview";
+import {
+  RAW_SOURCE_DISABLED_TITLE,
+  TEXT_PREVIEW_MAX_BYTES,
+  textExceedsPreviewByteLimit,
+} from "@/lib/text-preview";
 import type {
   ResolvedWorkspaceResource,
   WorkspaceFileContent,
@@ -130,14 +136,14 @@ export function describeDenial(code: string, fallback: string): { title: string;
   const lower = code.toLowerCase();
   if (lower.includes("policy") || lower.includes("denied") || lower.includes("sensitive")) {
     return {
-      icon: <Lock aria-hidden="true" className="h-6 w-6 text-amber-500" />,
+      icon: <Lock aria-hidden="true" className={uiStyle("h-6 w-6 text-amber-500", "h-6 w-6 text-warning")} />,
       title: "Viewer blocked for this file",
       body: "This file is not available through the viewer because it may contain sensitive data.",
     };
   }
   if (lower.includes("outside") || lower.includes("traversal")) {
     return {
-      icon: <Ban aria-hidden="true" className="h-6 w-6 text-red-500" />,
+      icon: <Ban aria-hidden="true" className={uiStyle("h-6 w-6 text-red-500", "h-6 w-6 text-destructive")} />,
       title: "Path is outside the workspace",
       body: "The viewer can only open files that live under the issue's workspace.",
     };
@@ -151,27 +157,27 @@ export function describeDenial(code: string, fallback: string): { title: string;
   }
   if (lower.includes("remote")) {
     return {
-      icon: <AlertTriangle aria-hidden="true" className="h-6 w-6 text-amber-500" />,
+      icon: <AlertTriangle aria-hidden="true" className={uiStyle("h-6 w-6 text-amber-500", "h-6 w-6 text-warning")} />,
       title: "Remote workspace preview not supported",
       body: "This workspace is hosted remotely and is not available for inline preview yet.",
     };
   }
   if (lower.includes("too_large") || lower.includes("size")) {
     return {
-      icon: <AlertTriangle aria-hidden="true" className="h-6 w-6 text-amber-500" />,
+      icon: <AlertTriangle aria-hidden="true" className={uiStyle("h-6 w-6 text-amber-500", "h-6 w-6 text-warning")} />,
       title: "File is too large to preview",
       body: "This file exceeds the supported preview size.",
     };
   }
   if (lower.includes("binary") || lower.includes("unsupported")) {
     return {
-      icon: <AlertTriangle aria-hidden="true" className="h-6 w-6 text-amber-500" />,
+      icon: <AlertTriangle aria-hidden="true" className={uiStyle("h-6 w-6 text-amber-500", "h-6 w-6 text-warning")} />,
       title: translateInstant("Preview not supported for this file type", { defaultValue: "Preview not supported for this file type" }),
       body: "This file does not have a text, image, or video preview available.",
     };
   }
   return {
-    icon: <Ban aria-hidden="true" className="h-6 w-6 text-red-500" />,
+    icon: <Ban aria-hidden="true" className={uiStyle("h-6 w-6 text-red-500", "h-6 w-6 text-destructive")} />,
     title: "Can't preview this file",
     body: fallback || "The viewer was unable to load this file.",
   };
@@ -259,13 +265,16 @@ export function FileContentViewer({ content, highlightedLine, onLoaded, previewM
   const [localMode, setMarkdownMode] = useState<MarkdownPreviewMode>("rendered");
   const markdownMode = isMarkdown || isCsv ? (previewMode ?? localMode) : "raw";
   const isHtml = resource.previewKind === "text" && content.content.encoding === "utf8" && isHtmlPreview(resource.contentType, resource.displayPath || resource.title);
+  const rawDisabled = isHtml && textExceedsPreviewByteLimit(content.content.data, TEXT_PREVIEW_MAX_BYTES, resource.byteSize);
+  const effectiveHtmlMode: FilePreviewMode = rawDisabled ? "rendered" : (previewMode ?? htmlMode);
+  const renderHtml = isHtml && effectiveHtmlMode === "rendered";
   const previewLabel = isCsv ? "CSV" : "Markdown";
   const lines = useMemo(() => {
-    if (resource.previewKind === "text") {
+    if (resource.previewKind === "text" && !renderHtml) {
       return splitContentIntoLines(content.content.data);
     }
     return null;
-  }, [content.content.data, resource.previewKind]);
+  }, [content.content.data, renderHtml, resource.previewKind]);
 
   const patchLineKinds = useMemo(() => {
     if (!lines || !isPatchFile(resource.displayPath || resource.title, resource.contentType)) return null;
@@ -281,9 +290,13 @@ export function FileContentViewer({ content, highlightedLine, onLoaded, previewM
   }, [isMarkdown, isCsv, resource.displayPath, resource.title, resource.contentType]);
 
   useEffect(() => {
+    if (renderHtml) {
+      onLoaded?.("HTML preview loaded.");
+      return;
+    }
     if (!lines) return;
     onLoaded?.(`File loaded, ${lines.length} ${lines.length === 1 ? "line" : "lines"}.`);
-  }, [lines, onLoaded]);
+  }, [lines, onLoaded, renderHtml]);
 
   useEffect(() => {
     if (markdownMode !== "raw") return;
@@ -298,7 +311,7 @@ export function FileContentViewer({ content, highlightedLine, onLoaded, previewM
     if (!dataUrl) {
       return (
         <FileViewerStateView
-          icon={<AlertTriangle aria-hidden="true" className="h-6 w-6 text-amber-500" />}
+          icon={<AlertTriangle aria-hidden="true" className={uiStyle("h-6 w-6 text-amber-500", "h-6 w-6 text-warning")} />}
           title={translateInstant("Image preview unavailable")}
         />
       );
@@ -321,7 +334,7 @@ export function FileContentViewer({ content, highlightedLine, onLoaded, previewM
     if (!dataUrl) {
       return (
         <FileViewerStateView
-          icon={<AlertTriangle aria-hidden="true" className="h-6 w-6 text-amber-500" />}
+          icon={<AlertTriangle aria-hidden="true" className={uiStyle("h-6 w-6 text-amber-500", "h-6 w-6 text-warning")} />}
           title={translateInstant("Video preview unavailable")}
         />
       );
@@ -340,10 +353,14 @@ export function FileContentViewer({ content, highlightedLine, onLoaded, previewM
     );
   }
 
+  if (renderHtml) {
+    return <HtmlArtifactPreview html={content.content.data} title={resource.title} />;
+  }
+
   if (resource.previewKind === "unsupported" || !lines) {
     return (
       <FileViewerStateView
-        icon={<AlertTriangle aria-hidden="true" className="h-6 w-6 text-amber-500" />}
+        icon={<AlertTriangle aria-hidden="true" className={uiStyle("h-6 w-6 text-amber-500", "h-6 w-6 text-warning")} />}
         title={translateInstant("Preview not supported for this file type")}
         body={resource.contentType ? `Content type: ${resource.contentType}` : undefined}
       />
@@ -358,9 +375,9 @@ export function FileContentViewer({ content, highlightedLine, onLoaded, previewM
       role="region"
       aria-label={`${resource.title} source`}
       tabIndex={0}
-      className={cn("paperclip-file-viewer-code min-w-0 flex-1 overflow-auto bg-(--code-bg-resolved) focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset", ANALYTICS_MASK_CLASS)}
+      className={cn("paperclip-file-viewer-code min-w-0 flex-1 overflow-auto bg-(--code-bg-resolved) focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset", ANALYTICS_WORK_CONTENT_CLASS)}
     >
-      <pre className={cn("m-0 font-mono text-xs leading-5", ANALYTICS_MASK_CLASS)}>
+      <pre className={cn("m-0 font-mono text-xs leading-5", ANALYTICS_WORK_CONTENT_CLASS)}>
         {lines.map((lineText, index) => {
           const lineNumber = index + 1;
           const isHighlighted = lineNumber === highlightedLine;
@@ -383,11 +400,11 @@ export function FileContentViewer({ content, highlightedLine, onLoaded, previewM
               <span
                 aria-hidden="true"
                 className={cn(
-                  "sticky left-0 z-10 shrink-0 select-none pl-3 pr-4 text-right text-(--code-gutter-fg-resolved) opacity-70",
+                  "sticky left-0 z-10 shrink-0 select-none border-l-2 border-transparent pl-3 pr-4 text-right text-(--code-gutter-fg-resolved) opacity-70",
                   "bg-(--code-bg-resolved)",
                   patchLineKinds && "text-(--patch-meta-fg) opacity-100",
                   isHighlighted &&
-                    "opacity-100 bg-(--code-highlight-bg-resolved) border-l-2 border-(--code-highlight-border-resolved)",
+                    "opacity-100 bg-(--code-highlight-bg-resolved) border-(--code-highlight-border-resolved)",
                 )}
                 style={{ width: gutterWidth, minWidth: gutterWidth }}
               >
@@ -402,7 +419,7 @@ export function FileContentViewer({ content, highlightedLine, onLoaded, previewM
   );
 
   if (isHtml) {
-    return (previewMode ?? htmlMode) === "raw" ? rawSourceView : <HtmlArtifactPreview html={content.content.data} title={resource.title} />;
+    return rawSourceView;
   }
 
   if (!isMarkdown && !isCsv) {
@@ -410,7 +427,7 @@ export function FileContentViewer({ content, highlightedLine, onLoaded, previewM
   }
 
   return (
-    <div className={cn("relative flex min-h-0 flex-1 flex-col", ANALYTICS_MASK_CLASS)}>
+    <div className={cn("relative flex min-h-0 flex-1 flex-col", ANALYTICS_WORK_CONTENT_CLASS)}>
       {previewMode === undefined && <div className="absolute right-3 top-3 z-20">
         <div
           role="group"
@@ -459,7 +476,7 @@ export function FileContentViewer({ content, highlightedLine, onLoaded, previewM
           tabIndex={0}
           className="flex-1 overflow-auto bg-background p-5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
         >
-          <WorkspaceFileMarkdownBody softBreaks={false}>
+          <WorkspaceFileMarkdownBody softBreaks={false} replayContent="work">
             {content.content.data}
           </WorkspaceFileMarkdownBody>
         </div>
@@ -802,7 +819,22 @@ export function FileViewerSheet({
               ) : null}
               {contentQuery.data?.resource.previewKind === "text" && contentQuery.data.content.encoding === "utf8"
                 && isHtmlPreview(contentQuery.data.resource.contentType, contentQuery.data.resource.displayPath || contentQuery.data.resource.title) ? (
-                  <FilePreviewModeToggle mode={htmlMode} onChange={setHtmlMode} label="HTML view" />
+                  (() => {
+                    const rawDisabled = textExceedsPreviewByteLimit(
+                      contentQuery.data.content.data,
+                      TEXT_PREVIEW_MAX_BYTES,
+                      contentQuery.data.resource.byteSize,
+                    );
+                    return (
+                      <FilePreviewModeToggle
+                        mode={rawDisabled ? "rendered" : htmlMode}
+                        onChange={setHtmlMode}
+                        label="HTML view"
+                        rawDisabled={rawDisabled}
+                        rawDisabledTitle={RAW_SOURCE_DISABLED_TITLE}
+                      />
+                    );
+                  })()
                 ) : null}
               {state ? (
                 downloadUrl ? (
@@ -836,7 +868,7 @@ export function FileViewerSheet({
                   {copyingField === "content" ? (
                     <Loader2 className="h-4 w-4 animate-spin" />
                   ) : copiedField === "content" ? (
-                    <Check className="h-4 w-4 text-green-500" />
+                    <Check className={uiStyle("h-4 w-4 text-green-500", "h-4 w-4 text-success")} />
                   ) : (
                     <Copy className="h-4 w-4" />
                   )}
@@ -855,7 +887,7 @@ export function FileViewerSheet({
                   {copyingField === "link" ? (
                     <Loader2 className="h-4 w-4 animate-spin" />
                   ) : copiedField === "link" ? (
-                    <Check className="h-4 w-4 text-green-500" />
+                    <Check className={uiStyle("h-4 w-4 text-green-500", "h-4 w-4 text-success")} />
                   ) : (
                     <Link2 className="h-4 w-4" />
                   )}

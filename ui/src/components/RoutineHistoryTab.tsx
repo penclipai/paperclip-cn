@@ -1,3 +1,4 @@
+import { uiStyle } from "@/lib/ui-refresh";
 import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { TFunction } from "i18next";
@@ -5,22 +6,27 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { History as HistoryIcon, RotateCcw, Search } from "lucide-react";
 import type {
   CompanySecret,
-  EnvBinding,
-  EnvSecretRefBinding,
   Routine,
-  RoutineEnvConfig,
   RoutineRevision,
-  RoutineRevisionSnapshotTriggerV1,
-  RoutineVariable,
-  SecretVersionSelector,
 } from "@penclipai/shared";
 import {
-  routinesApi,
-  type RestoreRoutineRevisionResponse,
-} from "../api/routines";
+  collectWebhookTriggerDifferences,
+  computeRoutineHistoryFieldChanges,
+  formatEnvDiffCounts,
+  formatVariableDefault,
+  normalizeEnv,
+  resolveAgentName,
+  resolveProjectName,
+  summarizeEnv,
+  summarizeEnvDiffCounts,
+  summarizeTriggerSnapshot,
+  type EnvDiffCounts,
+} from "../lib/routine-diff";
+import { routinesApi, type RestoreRoutineRevisionResponse } from "../api/routines";
 import { ApiError } from "../api/client";
 import { describeError } from "../api/errors";
-import { QueryErrorState, useQueryView } from "./QueryView";
+import { isQueryViewSettled, QueryErrorState, useQueryView } from "./QueryView";
+import { usePageContentReady } from "../hooks/usePageContentReady";
 import { queryKeys } from "../lib/queryKeys";
 import { buildLineDiff, type DiffRow } from "../lib/line-diff";
 import {
@@ -31,14 +37,7 @@ import {
 import { relativeTime } from "../lib/utils";
 import { useToastActions } from "../context/ToastContext";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -101,6 +100,7 @@ export function RoutineHistoryTab({
     queryFn: () => routinesApi.listRevisions(routine.id),
   });
   const revisionsView = useQueryView(revisionsQuery);
+  usePageContentReady(isQueryViewSettled(revisionsView.kind), null, { enabled: Boolean(routine.id) });
 
   const revisions = useMemo(() => revisionsQuery.data ?? [], [revisionsQuery.data]);
   const sortedRevisions = useMemo(
@@ -351,14 +351,11 @@ function HistoricalPreviewBanner({
 }) {
   const { t } = useTranslation();
   return (
-    <div className="rounded-md border border-amber-500/30 bg-amber-500/5 px-4 py-3">
+    <div className={`rounded-md border ${uiStyle("border-amber-500/30 bg-amber-500/5", "border-warning/30 bg-warning-surface")} px-4 py-3`}>
       <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
         <div className="space-y-1">
-          <p className="text-sm font-medium text-amber-200">
-            {t("routineHistory.viewingRevisionReadOnly", {
-              defaultValue: "Viewing revision {{revision}} (read-only)",
-              revision: revisionNumber,
-            })}
+          <p className={uiStyle("text-sm font-medium text-amber-800 dark:text-amber-200", "text-sm font-medium text-warning")}>
+            Viewing revision {revisionNumber} (read-only)
           </p>
           <p className="text-xs text-muted-foreground">
             {t("routineHistory.historicalPreviewDescription", {
@@ -396,10 +393,10 @@ function ConflictBanner({
     : [t("routineHistory.theRoutine", { defaultValue: "the routine" })];
   const fieldsText = formatDirtyFieldList(labels, t);
   return (
-    <div className="rounded-md border border-amber-500/30 bg-amber-500/5 px-4 py-3">
+    <div className={`rounded-md border ${uiStyle("border-amber-500/30 bg-amber-500/5", "border-warning/30 bg-warning-surface")} px-4 py-3`}>
       <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
         <div className="space-y-1">
-          <p className="text-sm font-medium text-amber-200">{t("routineHistory.unsavedRoutineEdits", { defaultValue: "Unsaved routine edits" })}</p>
+          <p className={uiStyle("text-sm font-medium text-amber-800 dark:text-amber-200", "text-sm font-medium text-warning")}>{t("routineHistory.unsavedRoutineEdits", { defaultValue: "Unsaved routine edits" })}</p>
           <p className="text-xs text-muted-foreground">
             {t("routineHistory.unsavedRoutineDescription", {
               defaultValue: "You changed {{fields}} but haven't saved yet. Save or discard before previewing or restoring an older revision.",
@@ -420,7 +417,7 @@ function ConflictBanner({
         <ul className="mt-3 space-y-1 text-xs text-muted-foreground">
           {dirtyFields.map((field) => (
             <li key={field.key} className="flex items-center gap-2">
-              <span className="h-1 w-1 rounded-full bg-amber-400" />
+              <span className={uiStyle("h-1 w-1 rounded-full bg-amber-400", "h-1 w-1 rounded-full bg-warning")} />
               {field.label}
             </li>
           ))}
@@ -473,13 +470,13 @@ function RevisionList({
         const blockedByEdits = isEditDirty && isHistorical;
         const baseClass = "w-full rounded-md border px-3 py-2 text-left transition-colors";
         const stateClass = isHighlighted
-          ? "border-emerald-500/40 bg-emerald-500/10"
+          ? uiStyle("border-emerald-500/40 bg-emerald-500/10", "border-success/30 bg-success-surface")
           : isSelected && isHistorical
-          ? "border-amber-500/40 bg-amber-500/10"
+          ? uiStyle("border-amber-500/40 bg-amber-500/10", "border-warning/30 bg-warning-surface")
           : isSelected
           ? "border-border bg-accent/40"
           : blockedByEdits
-          ? "border-amber-500/30 bg-amber-500/5 opacity-70 cursor-not-allowed"
+          ? `${uiStyle("border-amber-500/30 bg-amber-500/5", "border-warning/30 bg-warning-surface")} opacity-70 cursor-not-allowed`
           : "border-border/60 hover:bg-accent/40";
         return (
           <button
@@ -503,9 +500,9 @@ function RevisionList({
                 </span>
               )}
               {revision.restoredFromRevisionId && (
-                <span className="rounded-full border border-amber-500/40 bg-amber-500/10 px-1.5 text-(length:--text-nano) uppercase tracking-(--tracking-eyebrow) text-amber-200">
+                <Badge variant="outline" className={uiStyle("border-amber-500/40 bg-amber-500/10 px-1.5 text-(length:--text-nano) uppercase tracking-(--tracking-eyebrow) text-amber-800 dark:text-amber-200", "border-warning/30 bg-warning-surface px-1.5 text-(length:--text-nano) uppercase tracking-(--tracking-eyebrow) text-warning")}>
                   {t("routineHistory.restoredBadge", { defaultValue: "Restored" })}
-                </span>
+                </Badge>
               )}
             </div>
             <div className="text-xs text-muted-foreground truncate">
@@ -554,10 +551,10 @@ function RevisionPreview({
   const currentSnapshot = currentRevision?.snapshot.routine ?? null;
   const restoreLabel = t("routineHistory.restoreThisRevision", { defaultValue: "Restore this revision" });
   const cardWrapper = `rounded-md border transition-colors duration-1000 ${
-    highlighted ? "border-emerald-500/40 bg-emerald-500/10" : "border-border"
+    highlighted ? uiStyle("border-emerald-500/40 bg-emerald-500/10", "border-success/30 bg-success-surface") : "border-border"
   }`;
 
-  const envSummary = summarizeEnv(snapshot.env ?? null, t);
+  const envSummary = summarizeEnv(snapshot.env ?? null);
   const envDiffers = !!currentSnapshot
     && JSON.stringify(normalizeEnv(currentSnapshot.env ?? null))
       !== JSON.stringify(normalizeEnv(snapshot.env ?? null));
@@ -583,13 +580,13 @@ function RevisionPreview({
     {
       key: "assigneeAgentId",
       label: t("routineHistory.field.defaultAgent", { defaultValue: "Default agent" }),
-      value: resolveAgentName(snapshot.assigneeAgentId, agents, t),
+      value: resolveAgentName(snapshot.assigneeAgentId, agents),
       differs: !!currentSnapshot && currentSnapshot.assigneeAgentId !== snapshot.assigneeAgentId,
     },
     {
       key: "projectId",
       label: t("routineHistory.field.project", { defaultValue: "Project" }),
-      value: resolveProjectName(snapshot.projectId, projects, t),
+      value: resolveProjectName(snapshot.projectId, projects),
       differs: !!currentSnapshot && currentSnapshot.projectId !== snapshot.projectId,
     },
     {
@@ -662,9 +659,9 @@ function RevisionPreview({
               <p className="text-sm">
                 {row.value || <span className="text-muted-foreground">—</span>}
                 {row.differs && (
-                  <span className="ml-2 rounded-full border border-amber-500/40 bg-amber-500/10 px-1.5 text-(length:--text-nano) uppercase tracking-(--tracking-eyebrow) text-amber-200">
+                  <Badge variant="outline" className={uiStyle("ml-2 border-amber-500/40 bg-amber-500/10 px-1.5 text-(length:--text-nano) uppercase tracking-(--tracking-eyebrow) text-amber-800 dark:text-amber-200", "ml-2 border-warning/30 bg-warning-surface px-1.5 text-(length:--text-nano) uppercase tracking-(--tracking-eyebrow) text-warning")}>
                     {t("routineHistory.differsFromCurrent", { defaultValue: "differs from current" })}
-                  </span>
+                  </Badge>
                 )}
               </p>
             </div>
@@ -703,10 +700,10 @@ function RevisionPreview({
                 </Badge>
                 <span className="font-medium">{trigger.label ?? trigger.kind}</span>
                 <span className="text-xs text-muted-foreground">
-                  {summarizeTriggerSnapshot(trigger, t)}
+                  {summarizeTriggerSnapshot(trigger)}
                 </span>
                 <span
-                  className={`ml-auto text-xs ${trigger.enabled ? "text-emerald-400" : "text-muted-foreground"}`}
+                  className={`ml-auto text-xs ${trigger.enabled ? uiStyle("text-emerald-400", "text-success") : "text-muted-foreground"}`}
                 >
                   {trigger.enabled
                     ? t("routineHistory.enabled", { defaultValue: "enabled" })
@@ -796,29 +793,24 @@ function RestoreConfirmDialog({
         </DialogHeader>
         <ul className="space-y-2 text-sm">
           <li className="flex items-start gap-2">
-            <span className="mt-1 inline-block h-1.5 w-1.5 rounded-full bg-emerald-400" />
-            {t("routineHistory.restoreFieldsNote", { defaultValue: "Routine field values, variables, and schedule cron will revert." })}
+            <span className={uiStyle("mt-1 inline-block h-1.5 w-1.5 rounded-full bg-emerald-400", "mt-1 inline-block h-1.5 w-1.5 rounded-full bg-success")} />
+            Routine field values, variables, and schedule cron will revert.
           </li>
           {envDiffCounts.total > 0 && (
             <li className="flex items-start gap-2">
-              <span className="mt-1 inline-block h-1.5 w-1.5 rounded-full bg-emerald-400" />
-              {t("routineHistory.restoreEnvNote", {
-                defaultValue: "Routine secrets will revert: {{summary}}.",
-                summary: formatEnvDiffCounts(envDiffCounts, t),
-              })}
+              <span className={uiStyle("mt-1 inline-block h-1.5 w-1.5 rounded-full bg-emerald-400", "mt-1 inline-block h-1.5 w-1.5 rounded-full bg-success")} />
+              Routine secrets will revert: {formatEnvDiffCounts(envDiffCounts)}.
             </li>
           )}
           <li className="flex items-start gap-2">
-            <span className="mt-1 inline-block h-1.5 w-1.5 rounded-full bg-emerald-400" />
-            {t("routineHistory.restoreHistoryNote", { defaultValue: "Previous run history is preserved." })}
+            <span className={uiStyle("mt-1 inline-block h-1.5 w-1.5 rounded-full bg-emerald-400", "mt-1 inline-block h-1.5 w-1.5 rounded-full bg-success")} />
+            Previous run history is preserved.
           </li>
           {recreatedWebhookLabels.map((label) => (
-            <li key={label} className="flex items-start gap-2 text-amber-800 dark:text-amber-200">
-              <span className="mt-1 inline-block h-1.5 w-1.5 rounded-full bg-amber-400" />
-              {t("routineHistory.restoreWebhookNote", {
-                defaultValue: `The webhook trigger ${label} will be recreated with a new URL and secret. Paperclip will show the secret once after restore — copy it before closing.`,
-                label,
-              })}
+            <li key={label} className={uiStyle("flex items-start gap-2 text-amber-800 dark:text-amber-200", "flex items-start gap-2 text-warning")}>
+              <span className={uiStyle("mt-1 inline-block h-1.5 w-1.5 rounded-full bg-amber-400", "mt-1 inline-block h-1.5 w-1.5 rounded-full bg-warning")} />
+              The webhook trigger {label} will be recreated with a new URL and secret. Paperclip will
+              show the secret once after restore — copy it before closing.
             </li>
           ))}
         </ul>
@@ -887,8 +879,8 @@ function RoutineRevisionDiffModal({
   const left = revisions.find((r) => r.id === leftId) ?? null;
   const right = revisions.find((r) => r.id === rightId) ?? null;
   const fieldChanges = useMemo(
-    () => (left && right ? computeFieldChanges(left, right, agents, projects, secrets, t) : []),
-    [left, right, agents, projects, secrets, t],
+    () => (left && right ? computeRoutineHistoryFieldChanges(left, right, { agents, projects, secrets }) : []),
+    [left, right, agents, projects, secrets],
   );
   const descriptionDiff = useMemo<DiffRow[]>(
     () => (left && right
@@ -929,28 +921,30 @@ function RoutineRevisionDiffModal({
             {fieldChanges.length === 0 ? (
               <p className="text-sm text-muted-foreground">{t("routineHistory.noFieldChanges", { defaultValue: "No structural field changes." })}</p>
             ) : (
-              <table className="w-full text-sm border border-border rounded-md overflow-hidden">
-                <thead>
-                  <tr className="text-xs uppercase tracking-wide bg-muted/30 text-muted-foreground">
-                    <th className="px-3 py-2 text-left">{t("routineHistory.fieldColumn", { defaultValue: "Field" })}</th>
-                    <th className="px-3 py-2 text-left">{t("routineHistory.oldValueColumn", { defaultValue: "Old value" })}</th>
-                    <th className="px-3 py-2 text-left">{t("routineHistory.newValueColumn", { defaultValue: "New value" })}</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {fieldChanges.map((change) => (
-                    <tr key={change.field} className="border-t border-border/60">
-                      <td className="px-3 py-2 align-top text-xs font-medium">{change.field}</td>
-                      <td className="px-3 py-2 align-top text-xs text-red-700 dark:text-red-300">
-                        {change.oldValue ?? "—"}
-                      </td>
-                      <td className="px-3 py-2 align-top text-xs text-emerald-700 dark:text-emerald-300">
-                        {change.newValue ?? "—"}
-                      </td>
+              <div className="max-w-full overflow-x-auto rounded-md border border-border">
+                <table className="w-full text-sm">
+                  <thead>
+                    <tr className="text-xs uppercase tracking-wide bg-muted/30 text-muted-foreground">
+                      <th className="px-3 py-2 text-left">{t("routineHistory.fieldColumn", { defaultValue: "Field" })}</th>
+                      <th className="px-3 py-2 text-left">{t("routineHistory.oldValueColumn", { defaultValue: "Old value" })}</th>
+                      <th className="px-3 py-2 text-left">{t("routineHistory.newValueColumn", { defaultValue: "New value" })}</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
+                  </thead>
+                  <tbody>
+                    {fieldChanges.map((change) => (
+                      <tr key={change.field} className="border-t border-border/60">
+                        <td className="px-3 py-2 align-top text-xs font-medium">{change.field}</td>
+                        <td className={uiStyle("px-3 py-2 align-top text-xs text-red-700 dark:text-red-300", "px-3 py-2 align-top text-xs text-destructive")}>
+                          {change.oldValue ?? "—"}
+                        </td>
+                        <td className={uiStyle("px-3 py-2 align-top text-xs text-emerald-700 dark:text-emerald-300", "px-3 py-2 align-top text-xs text-success")}>
+                          {change.newValue ?? "—"}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
             )}
           </section>
           <section className="space-y-2">
@@ -994,8 +988,8 @@ function RevisionPicker({
 }) {
   const { t } = useTranslation();
   const toneClass = tone === "red"
-    ? "border-red-500/30 bg-red-500/10 text-red-700 dark:text-red-300"
-    : "border-green-500/30 bg-green-500/10 text-green-700 dark:text-green-300";
+    ? uiStyle("border-red-500/30 bg-red-500/10 text-red-700 dark:text-red-300", "border-destructive/30 bg-danger-surface text-destructive")
+    : uiStyle("border-green-500/30 bg-green-500/10 text-green-700 dark:text-green-300", "border-success/30 bg-success-surface text-success");
   return (
     <div className="flex items-center gap-2">
       <Badge variant="outline"
@@ -1033,8 +1027,8 @@ function DiffTable({ rows }: { rows: DiffRow[] }) {
   }
   const lineClassesByKind: Record<DiffRow["kind"], string> = {
     context: "bg-transparent",
-    removed: "bg-red-500/10 text-red-900 dark:text-red-100",
-    added: "bg-green-500/10 text-green-900 dark:text-green-100",
+    removed: uiStyle("bg-red-500/10 text-red-900 dark:text-red-100", "bg-danger-surface text-destructive"),
+    added: uiStyle("bg-green-500/10 text-green-900 dark:text-green-100", "bg-success-surface text-success"),
   };
   const markerByKind: Record<DiffRow["kind"], string> = {
     context: " ",
@@ -1042,7 +1036,7 @@ function DiffTable({ rows }: { rows: DiffRow[] }) {
     added: "+",
   };
   return (
-    <div className="rounded-md border border-border text-xs font-mono leading-6 overflow-hidden">
+    <div className="max-w-full overflow-x-auto rounded-md border border-border text-xs font-mono leading-6">
       <div className="grid grid-cols-(--gtc-1) border-b border-border/60 bg-muted/30 px-3 py-2 text-(length:--text-micro) uppercase tracking-wide text-muted-foreground">
         <span>{t("routineHistory.old", { defaultValue: "Old" })}</span>
         <span>{t("routineHistory.new", { defaultValue: "New" })}</span>
@@ -1072,56 +1066,14 @@ function DiffTable({ rows }: { rows: DiffRow[] }) {
   );
 }
 
-function getActorLabel(revision: RoutineRevision, t?: TFunction): string {
-  if (revision.createdByUserId) {
-    return t ? t("documentDiff.actor.board", { defaultValue: "board" }) : "board";
-  }
-  if (revision.createdByAgentId) {
-    return t ? t("documentDiff.actor.agent", { defaultValue: "agent" }) : "agent";
-  }
-  return t ? t("documentDiff.actor.system", { defaultValue: "system" }) : "system";
+function getActorLabel(revision: RoutineRevision, t: TFunction): string {
+  if (revision.createdByUserId) return t("documentDiff.actor.user", { defaultValue: "user" });
+  if (revision.createdByAgentId) return t("documentDiff.actor.agent", { defaultValue: "agent" });
+  return t("documentDiff.actor.system", { defaultValue: "system" });
 }
 
-function resolveAgentName(agentId: string | null, lookup: AgentLookup, t?: TFunction) {
-  if (!agentId) return t ? t("routineHistory.unassigned", { defaultValue: "Unassigned" }) : "Unassigned";
-  return lookup.get(agentId)?.name ?? agentId;
-}
-
-function resolveProjectName(projectId: string | null, lookup: ProjectLookup, t?: TFunction) {
-  if (!projectId) return t ? t("No project", { defaultValue: "No project" }) : "No project";
-  return lookup.get(projectId)?.name ?? projectId;
-}
-
-function summarizeTriggerSnapshot(trigger: RoutineRevisionSnapshotTriggerV1, t?: TFunction): string {
-  if (trigger.kind === "schedule") {
-    return [trigger.cronExpression, trigger.timezone].filter(Boolean).join(" · ");
-  }
-  if (trigger.kind === "webhook") {
-    const replay = trigger.replayWindowSec != null
-      ? t
-        ? t("routineHistory.triggerReplayWindow", {
-          defaultValue: "replay {{seconds}}s",
-          seconds: trigger.replayWindowSec,
-        })
-        : `replay ${trigger.replayWindowSec}s`
-      : "";
-    return [trigger.signingMode, replay].filter(Boolean).join(" · ");
-  }
-  if (trigger.kind === "heartbeat") {
-    return t
-      ? t("routineHistory.triggerHeartbeat", { defaultValue: "Standing check on each wake-up" })
-      : "Standing check on each wake-up";
-  }
-  return t ? t("routineHistory.triggerApi", { defaultValue: "API" }) : "API";
-}
-
-function formatVariableDefault(variable: RoutineVariable): string {
-  if (variable.defaultValue == null) return "—";
-  return String(variable.defaultValue);
-}
-
-function formatDirtyFieldList(labels: string[], t?: TFunction): string {
-  if (labels.length === 0) return t ? t("routineHistory.theRoutine", { defaultValue: "the routine" }) : "the routine";
+function formatDirtyFieldList(labels: string[], t: TFunction): string {
+  if (labels.length === 0) return t("routineHistory.theRoutine", { defaultValue: "the routine" });
   if (labels.length === 1) return labels[0];
   if (labels.length === 2) {
     return t
@@ -1145,354 +1097,6 @@ function formatRoutinePolicyValue(value: string, t: TFunction): string {
   return t(`routineDetail.policy.${value}`, {
     defaultValue: humanizeEnumValue(value),
   });
-}
-
-function collectWebhookTriggerDifferences(
-  target: RoutineRevision,
-  current: RoutineRevision,
-): string[] {
-  const currentIds = new Set(current.snapshot.triggers.map((t) => t.id));
-  return target.snapshot.triggers
-    .filter((trigger) => trigger.kind === "webhook" && !currentIds.has(trigger.id))
-    .map((trigger) => trigger.label ?? "webhook");
-}
-
-function describeSnapshotField(value: unknown): string {
-  if (value == null) return "—";
-  if (typeof value === "string") return value;
-  return JSON.stringify(value);
-}
-
-function computeFieldChanges(
-  left: RoutineRevision,
-  right: RoutineRevision,
-  agents: AgentLookup,
-  projects: ProjectLookup,
-  secrets: SecretLookup,
-  t: TFunction,
-): Array<{ field: string; oldValue: string | null; newValue: string | null }> {
-  const oldRoutine = left.snapshot.routine;
-  const newRoutine = right.snapshot.routine;
-  const changes: Array<{ field: string; oldValue: string | null; newValue: string | null }> = [];
-  const compareScalar = (
-    _field: string,
-    label: string,
-    oldVal: unknown,
-    newVal: unknown,
-    transform: (value: unknown) => string = describeSnapshotField,
-  ) => {
-    if (JSON.stringify(oldVal) !== JSON.stringify(newVal)) {
-      changes.push({ field: label, oldValue: transform(oldVal), newValue: transform(newVal) });
-    }
-  };
-  compareScalar("title", t("routineHistory.field.title", { defaultValue: "Title" }), oldRoutine.title, newRoutine.title);
-  compareScalar(
-    "priority",
-    t("routineHistory.field.priority", { defaultValue: "Priority" }),
-    oldRoutine.priority,
-    newRoutine.priority,
-    (value) => translatePriorityLabel(t, String(value)),
-  );
-  compareScalar(
-    "assigneeAgentId",
-    t("routineHistory.field.defaultAgent", { defaultValue: "Default agent" }),
-    oldRoutine.assigneeAgentId ? resolveAgentName(oldRoutine.assigneeAgentId, agents) : t("routineHistory.unassigned", { defaultValue: "Unassigned" }),
-    newRoutine.assigneeAgentId ? resolveAgentName(newRoutine.assigneeAgentId, agents) : t("routineHistory.unassigned", { defaultValue: "Unassigned" }),
-  );
-  compareScalar(
-    "projectId",
-    t("routineHistory.field.project", { defaultValue: "Project" }),
-    oldRoutine.projectId ? resolveProjectName(oldRoutine.projectId, projects) : t("No project", { defaultValue: "No project" }),
-    newRoutine.projectId ? resolveProjectName(newRoutine.projectId, projects) : t("No project", { defaultValue: "No project" }),
-  );
-  compareScalar(
-    "concurrencyPolicy",
-    t("routineHistory.field.concurrency", { defaultValue: "Concurrency" }),
-    oldRoutine.concurrencyPolicy,
-    newRoutine.concurrencyPolicy,
-    (value) => formatRoutinePolicyValue(String(value), t),
-  );
-  compareScalar(
-    "catchUpPolicy",
-    t("routineHistory.field.catchUp", { defaultValue: "Catch-up" }),
-    oldRoutine.catchUpPolicy,
-    newRoutine.catchUpPolicy,
-    (value) => formatRoutinePolicyValue(String(value), t),
-  );
-  compareScalar(
-    "status",
-    t("routineHistory.field.status", { defaultValue: "Status" }),
-    oldRoutine.status,
-    newRoutine.status,
-    (value) => translateStatusLabel(t, String(value)),
-  );
-  if (JSON.stringify(oldRoutine.variables) !== JSON.stringify(newRoutine.variables)) {
-    changes.push({
-      field: t("routineHistory.field.variables", { defaultValue: "Variables" }),
-      oldValue: summarizeVariables(oldRoutine.variables, t),
-      newValue: summarizeVariables(newRoutine.variables, t),
-    });
-  }
-  compareEnv(oldRoutine.env ?? null, newRoutine.env ?? null, secrets, changes, t);
-  compareTriggers(left.snapshot.triggers, right.snapshot.triggers, changes, t);
-  return changes;
-}
-
-function normalizeEnv(env: RoutineEnvConfig | null): Record<string, EnvBinding> {
-  if (!env) return {};
-  return env;
-}
-
-function envBindingKind(binding: EnvBinding): "plain" | "secret_ref" {
-  if (typeof binding === "string") return "plain";
-  if (binding && typeof binding === "object" && "type" in binding && binding.type === "secret_ref") {
-    return "secret_ref";
-  }
-  return "plain";
-}
-
-function asSecretRef(binding: EnvBinding): EnvSecretRefBinding | null {
-  if (typeof binding === "string") return null;
-  if (binding && typeof binding === "object" && "type" in binding && binding.type === "secret_ref") {
-    return binding;
-  }
-  return null;
-}
-
-function formatVersionSelector(version: SecretVersionSelector | undefined, t: TFunction): string {
-  if (version == null || version === "latest") {
-    return t("routineHistory.env.latest", { defaultValue: "latest" });
-  }
-  return `v${version}`;
-}
-
-function describeSecretRef(ref: EnvSecretRefBinding, secrets: SecretLookup, t: TFunction): string {
-  const secret = secrets.get(ref.secretId);
-  const name = secret?.name ?? t("routineHistory.env.missingSecret", { defaultValue: "<missing-secret>" });
-  return `${name} ${formatVersionSelector(ref.version, t)}`;
-}
-
-function describeEnvBinding(binding: EnvBinding | undefined, secrets: SecretLookup, t: TFunction): string {
-  if (binding === undefined) return "—";
-  const ref = asSecretRef(binding);
-  if (ref) {
-    return t("routineHistory.env.secretRefValue", {
-      defaultValue: "secret_ref -> {{secret}}",
-      secret: describeSecretRef(ref, secrets, t),
-    });
-  }
-  return t("routineHistory.env.plainSet", { defaultValue: "plain (set)" });
-}
-
-function summarizeEnv(env: RoutineEnvConfig | null, t?: TFunction): string {
-  const entries = Object.entries(normalizeEnv(env));
-  if (entries.length === 0) return "";
-  const secretCount = entries.filter(([, binding]) => envBindingKind(binding) === "secret_ref").length;
-  if (!t) {
-    const keyLabel = entries.length === 1 ? "key" : "keys";
-    if (secretCount === 0) return `${entries.length} ${keyLabel}`;
-    return `${entries.length} ${keyLabel} (${secretCount} secret ${secretCount === 1 ? "ref" : "refs"})`;
-  }
-  if (secretCount === 0) {
-    return t(entries.length === 1 ? "routineHistory.env.summaryKey" : "routineHistory.env.summaryKeys", {
-      defaultValue: entries.length === 1 ? "{{count}} key" : "{{count}} keys",
-      count: entries.length,
-    });
-  }
-  const summaryKey = entries.length === 1
-    ? "routineHistory.env.summaryKeyWithOneSecret"
-    : secretCount === 1
-      ? "routineHistory.env.summaryKeysWithOneSecret"
-      : "routineHistory.env.summaryKeysWithSecrets";
-  return t(summaryKey, {
-    defaultValue: secretCount === 1
-      ? `${entries.length === 1 ? "{{count}} key" : "{{count}} keys"} ({{secretCount}} secret ref)`
-      : "{{count}} keys ({{secretCount}} secret refs)",
-    count: entries.length,
-    secretCount,
-  });
-}
-
-type EnvDiffCounts = {
-  added: number;
-  removed: number;
-  changed: number;
-  total: number;
-};
-
-function summarizeEnvDiffCounts(
-  current: RoutineEnvConfig | null,
-  target: RoutineEnvConfig | null,
-): EnvDiffCounts {
-  const currentRec = normalizeEnv(current);
-  const targetRec = normalizeEnv(target);
-  let added = 0;
-  let removed = 0;
-  let changed = 0;
-  const keys = new Set<string>([...Object.keys(currentRec), ...Object.keys(targetRec)]);
-  for (const key of keys) {
-    const inCurrent = key in currentRec;
-    const inTarget = key in targetRec;
-    if (inTarget && !inCurrent) {
-      added += 1;
-      continue;
-    }
-    if (!inTarget && inCurrent) {
-      removed += 1;
-      continue;
-    }
-    if (JSON.stringify(currentRec[key]) !== JSON.stringify(targetRec[key])) {
-      changed += 1;
-    }
-  }
-  return { added, removed, changed, total: added + removed + changed };
-}
-
-function formatEnvDiffCounts(counts: EnvDiffCounts, t: TFunction): string {
-  const parts: string[] = [];
-  if (counts.added > 0) {
-    parts.push(t(counts.added === 1 ? "routineHistory.env.diffAddedOne" : "routineHistory.env.diffAdded", {
-      defaultValue: counts.added === 1 ? "{{count}} key added" : "{{count}} keys added",
-      count: counts.added,
-    }));
-  }
-  if (counts.removed > 0) {
-    parts.push(t(counts.removed === 1 ? "routineHistory.env.diffRemovedOne" : "routineHistory.env.diffRemoved", {
-      defaultValue: counts.removed === 1 ? "{{count}} key removed" : "{{count}} keys removed",
-      count: counts.removed,
-    }));
-  }
-  if (counts.changed > 0) {
-    parts.push(t(counts.changed === 1 ? "routineHistory.env.diffChangedOne" : "routineHistory.env.diffChanged", {
-      defaultValue: counts.changed === 1 ? "{{count}} key changed" : "{{count}} keys changed",
-      count: counts.changed,
-    }));
-  }
-  return parts.join(", ");
-}
-
-function compareEnv(
-  oldEnv: RoutineEnvConfig | null,
-  newEnv: RoutineEnvConfig | null,
-  secrets: SecretLookup,
-  changes: Array<{ field: string; oldValue: string | null; newValue: string | null }>,
-  t: TFunction,
-) {
-  const oldRec = normalizeEnv(oldEnv);
-  const newRec = normalizeEnv(newEnv);
-  const keys = new Set<string>([...Object.keys(oldRec), ...Object.keys(newRec)]);
-  const sortedKeys = [...keys].sort();
-  for (const key of sortedKeys) {
-    const oldBinding = oldRec[key];
-    const newBinding = newRec[key];
-    const inOld = key in oldRec;
-    const inNew = key in newRec;
-    if (inNew && !inOld) {
-      changes.push({
-        field: t("routineHistory.env.addedField", { defaultValue: "Env added ({{key}})", key }),
-        oldValue: "—",
-        newValue: describeEnvBinding(newBinding, secrets, t),
-      });
-      continue;
-    }
-    if (!inNew && inOld) {
-      changes.push({
-        field: t("routineHistory.env.removedField", { defaultValue: "Env removed ({{key}})", key }),
-        oldValue: describeEnvBinding(oldBinding, secrets, t),
-        newValue: "—",
-      });
-      continue;
-    }
-    if (JSON.stringify(oldBinding) === JSON.stringify(newBinding)) continue;
-    const oldKind = envBindingKind(oldBinding);
-    const newKind = envBindingKind(newBinding);
-    if (oldKind !== newKind) {
-      changes.push({
-        field: t("routineHistory.env.bindingKindField", { defaultValue: "Env {{key}} binding kind", key }),
-        oldValue: describeEnvBinding(oldBinding, secrets, t),
-        newValue: describeEnvBinding(newBinding, secrets, t),
-      });
-      continue;
-    }
-    if (newKind === "secret_ref") {
-      const oldRef = asSecretRef(oldBinding)!;
-      const newRef = asSecretRef(newBinding)!;
-      if (oldRef.secretId !== newRef.secretId) {
-        changes.push({
-          field: t("routineHistory.env.secretField", { defaultValue: "Env {{key}} secret", key }),
-          oldValue: describeEnvBinding(oldBinding, secrets, t),
-          newValue: describeEnvBinding(newBinding, secrets, t),
-        });
-        continue;
-      }
-      changes.push({
-        field: t("routineHistory.env.versionField", { defaultValue: "Env {{key}} version", key }),
-        oldValue: describeSecretRef(oldRef, secrets, t),
-        newValue: describeSecretRef(newRef, secrets, t),
-      });
-      continue;
-    }
-    changes.push({
-      field: t("routineHistory.env.valueField", { defaultValue: "Env {{key}} value", key }),
-      oldValue: t("routineHistory.env.plainSet", { defaultValue: "plain (set)" }),
-      newValue: t("routineHistory.env.plainChanged", { defaultValue: "plain (changed)" }),
-    });
-  }
-}
-
-function summarizeVariables(variables: RoutineVariable[], t: TFunction): string {
-  if (variables.length === 0) return t("routineHistory.none", { defaultValue: "(none)" });
-  return variables
-    .map((variable) => `${variable.name}=${formatVariableDefault(variable)}`)
-    .join(", ");
-}
-
-function compareTriggers(
-  oldTriggers: RoutineRevisionSnapshotTriggerV1[],
-  newTriggers: RoutineRevisionSnapshotTriggerV1[],
-  changes: Array<{ field: string; oldValue: string | null; newValue: string | null }>,
-  t: TFunction,
-) {
-  const byId = new Map<string, { old?: RoutineRevisionSnapshotTriggerV1; next?: RoutineRevisionSnapshotTriggerV1 }>();
-  for (const trigger of oldTriggers) byId.set(trigger.id, { old: trigger });
-  for (const trigger of newTriggers) {
-    const existing = byId.get(trigger.id) ?? {};
-    byId.set(trigger.id, { ...existing, next: trigger });
-  }
-  for (const [, pair] of byId) {
-    if (pair.old && !pair.next) {
-      changes.push({
-        field: t("routineHistory.triggerRemoved", {
-          defaultValue: "Trigger removed ({{label}})",
-          label: pair.old.label ?? pair.old.kind,
-        }),
-        oldValue: summarizeTriggerSnapshot(pair.old, t),
-        newValue: null,
-      });
-    } else if (!pair.old && pair.next) {
-      changes.push({
-        field: t("routineHistory.triggerAdded", {
-          defaultValue: "Trigger added ({{label}})",
-          label: pair.next.label ?? pair.next.kind,
-        }),
-        oldValue: null,
-        newValue: summarizeTriggerSnapshot(pair.next, t),
-      });
-    } else if (pair.old && pair.next) {
-      const oldSummary = summarizeTriggerSnapshot(pair.old, t);
-      const newSummary = summarizeTriggerSnapshot(pair.next, t);
-      if (oldSummary !== newSummary || pair.old.enabled !== pair.next.enabled) {
-        changes.push({
-          field: t("routineHistory.triggerField", {
-            defaultValue: "Trigger {{label}}",
-            label: pair.next.label ?? pair.next.kind,
-          }),
-          oldValue: `${oldSummary} (${pair.old.enabled ? t("routineHistory.enabled", { defaultValue: "enabled" }) : t("routineHistory.disabled", { defaultValue: "disabled" })})`,
-          newValue: `${newSummary} (${pair.next.enabled ? t("routineHistory.enabled", { defaultValue: "enabled" }) : t("routineHistory.disabled", { defaultValue: "disabled" })})`,
-        });
-      }
-    }
-  }
 }
 
 export function isUpdateConflictError(error: unknown): error is ApiError {

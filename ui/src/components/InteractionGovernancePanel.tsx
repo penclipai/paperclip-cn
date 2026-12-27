@@ -23,8 +23,10 @@ const INTERACTION_KIND_LABEL_KEYS: Record<IssueThreadInteractionKind, string> = 
   request_confirmation: "interactionGovernance.kind.confirmations",
   request_checkbox_confirmation: "interactionGovernance.kind.checkboxConfirmations",
   request_item_verdicts: "interactionGovernance.kind.itemVerdicts",
+  request_decision_view: "interactionGovernance.kind.requestDecisionView",
   connection_intent: "interactionGovernance.kind.connectionRequests",
   suggest_routine: "interactionGovernance.kind.routineOffers",
+  recommend_routine_template: "interactionGovernance.kind.recommendRoutineTemplate",
   propose_responsibility_bar: "interactionGovernance.kind.proposedBars",
   propose_automation: "interactionGovernance.kind.proposedAutomations",
   propose_dashboard_changes: "interactionGovernance.kind.proposedDashboardChanges",
@@ -36,8 +38,10 @@ const INTERACTION_KIND_DEFAULT_LABELS: Record<IssueThreadInteractionKind, string
   request_confirmation: "Confirmations",
   request_checkbox_confirmation: "Checkbox confirmations",
   request_item_verdicts: "Item verdicts",
+  request_decision_view: "Interactive reviews",
   connection_intent: "Connection requests",
   suggest_routine: "Routine offers",
+  recommend_routine_template: "Routine template recommendations",
   propose_responsibility_bar: "Proposed bars",
   propose_automation: "Proposed automations",
   propose_dashboard_changes: "Proposed dashboard changes",
@@ -272,15 +276,14 @@ export function InteractionGovernancePanel({
         {translateInstant("interactionGovernance.title")}</div>
       <div className="space-y-4">
         <p className="text-sm text-muted-foreground">
-          <Trans
-            i18nKey="interactionGovernance.description"
-            components={{
-              audience: <span className="font-medium text-foreground" />,
-              defaults: <span className="font-medium text-foreground" />,
-              cap: <span className="font-medium text-foreground" />,
-              human: <span className="font-medium text-foreground" />,
-            }}
-          />
+          Thread interactions are open by default:{" "}
+          <span className="font-medium text-foreground">Anyone</span> in the organization can respond, including the agent that asked. Narrow a kind
+          only when you need to.{" "}
+          <span className="font-medium text-foreground">Default policy</span> is the
+          audience new cards get when the requester does not ask for one;{" "}
+          <span className="font-medium text-foreground">Cap</span> narrows every request of
+          that kind and can never widen one. Tool-approval confirmations always stay{" "}
+          <span className="font-medium text-foreground">Human only</span>.
         </p>
         {/*
          * Responsive: below `sm` the row collapses to a single column so the
@@ -295,8 +298,9 @@ export function InteractionGovernancePanel({
           <div className="hidden text-xs font-medium text-muted-foreground uppercase tracking-wide sm:block">
             {translateInstant("interactionGovernance.column.defaultPolicy")}</div>
           <div className="hidden text-xs font-medium text-muted-foreground uppercase tracking-wide sm:block">
-            {translateInstant("interactionGovernance.column.cap")}</div>
-          {ISSUE_THREAD_INTERACTION_KINDS.filter((kind) => kind !== "suggest_routine" && kind !== "propose_responsibility_bar" && kind !== "propose_automation" && kind !== "propose_dashboard_changes").map((kind) => {
+            Cap
+          </div>
+          {ISSUE_THREAD_INTERACTION_KINDS.filter((kind) => kind !== "suggest_routine" && kind !== "recommend_routine_template" && kind !== "propose_responsibility_bar" && kind !== "propose_automation" && kind !== "propose_dashboard_changes").map((kind) => {
             // Routine offers and proposed bars are always answered by a person; there is no audience to govern.
             const entry = governance[kind] ?? {};
             const kindLabel = interactionKindLabel(kind);

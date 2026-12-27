@@ -1,4 +1,5 @@
 import { useTranslation } from "react-i18next";
+import { uiStyle } from "@/lib/ui-refresh";
 import { ChevronsUpDown, Plus, RefreshCw, Settings } from "lucide-react";
 import { Link } from "@/lib/router";
 import { useCompany } from "../context/CompanyContext";
@@ -16,13 +17,13 @@ import { useState } from "react";
 function statusDotColor(status?: string): string {
   switch (status) {
     case "active":
-      return "bg-green-400";
+      return uiStyle("bg-green-400", "bg-success");
     case "paused":
-      return "bg-yellow-400";
+      return uiStyle("bg-yellow-400", "bg-warning");
     case "archived":
-      return "bg-neutral-400";
+      return uiStyle("bg-neutral-400", "bg-muted-foreground");
     default:
-      return "bg-green-400";
+      return uiStyle("bg-green-400", "bg-success");
   }
 }
 

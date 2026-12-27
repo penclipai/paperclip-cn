@@ -1,5 +1,6 @@
 import { translateInstant } from "@/i18n";
 import { useTranslation } from "react-i18next";
+import { uiStyle } from "@/lib/ui-refresh";
 import { useState, type ReactNode } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { CheckCircle2, Loader2, RotateCcw, Undo2 } from "lucide-react";
@@ -19,6 +20,10 @@ interface StalledReviewActionsProps {
   companyId: string;
   /** Rendered at the left of the action row — e.g. a decisions-row disclosure toggle. */
   footerSlot?: ReactNode;
+  /** Called synchronously when the decision mutation starts, for optimistic UI. */
+  onResolving?: (optimistic?: { label?: string; outcome?: string }) => void;
+  /** Called if an optimistic decision fails so the card can roll back. */
+  onResolveFailed?: () => void;
   /** Fired after a decision lands so the surface can navigate / close / refetch extras. */
   onResolved?: (action: StalledReviewDecisionAction) => void;
   /**
@@ -57,6 +62,8 @@ export function StalledReviewActions({
   issueId,
   companyId,
   footerSlot,
+  onResolving,
+  onResolveFailed,
   onResolved,
   reviewPolicy,
   approveLabel = "Approve",
@@ -74,6 +81,9 @@ export function StalledReviewActions({
         action,
         note: note.trim() ? note.trim() : undefined,
       }),
+    onMutate: (action) => {
+      onResolving?.({ label: ACTION_PAST_TENSE[action](), outcome: action });
+    },
     onSuccess: (_result, action) => {
       queryClient.invalidateQueries({ queryKey: queryKeys.attention(companyId) });
       queryClient.invalidateQueries({ queryKey: queryKeys.issues.detail(issueId) });
@@ -83,6 +93,7 @@ export function StalledReviewActions({
       onResolved?.(action);
     },
     onError: (error) => {
+      onResolveFailed?.();
       pushToast({
         title: translateInstant("Could not record the review decision"),
         body: error instanceof Error ? error.message : translateInstant("Please try again.", { defaultValue: "Please try again." }),
@@ -120,7 +131,7 @@ export function StalledReviewActions({
       type="button"
       variant="outline"
       size="sm"
-      className={card ? undefined : "w-full border-amber-400/70 text-amber-900 hover:bg-amber-100 dark:border-amber-500/50 dark:text-amber-100 dark:hover:bg-amber-500/15 sm:w-auto sm:flex-1 @xl:flex-none"}
+      className={card ? undefined : `w-full ${uiStyle("border-amber-400/70 text-amber-900 hover:bg-amber-100 dark:border-amber-500/50 dark:text-amber-100 dark:hover:bg-amber-500/15", "border-warning/50 text-warning hover:bg-warning/15")} sm:w-auto sm:flex-1 @xl:flex-none`}
       disabled={pending || noteEmpty}
       title={noteEmpty ? translateInstant("stalledReview.addNoteToRequestChanges", { defaultValue: "Add a note to request changes" }) : undefined}
       onClick={() => decide.mutate("request_changes")}

@@ -10,9 +10,9 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "./ui/tooltip";
 import { taskListViews as views, type TaskListView } from "@/lib/task-list-views";
 
 /** Canonical proposed task toolbar; review under Components / Toolbars / Tasks. */
-export function TaskListToolbar({ view, onViewChange, viewOptions = views, viewControl, query, onQueryChange, searchRef, layout, onLayoutChange, allExpanded, onToggleExpanded, onNewTask, filters }: {
-  view: TaskListView;
-  onViewChange: (view: TaskListView) => void;
+export function TaskListToolbar({ view, onViewChange, viewOptions = views, viewControl, query, onQueryChange, searchRef, layout, onLayoutChange, allExpanded, onToggleExpanded, onNewTask, newTaskLabel = "New Task", filters }: {
+  view?: TaskListView;
+  onViewChange?: (view: TaskListView) => void;
   viewOptions?: readonly { value: TaskListView; label: string }[];
   viewControl?: ReactNode;
   query: string;
@@ -22,7 +22,8 @@ export function TaskListToolbar({ view, onViewChange, viewOptions = views, viewC
   onLayoutChange: (layout: "list" | "board") => void;
   allExpanded: boolean;
   onToggleExpanded: () => void;
-  onNewTask: () => void;
+  onNewTask?: () => void;
+  newTaskLabel?: string;
   filters: ComponentProps<typeof IssueFiltersPopover>;
 }) {
   const { t } = useTranslation();
@@ -32,23 +33,16 @@ export function TaskListToolbar({ view, onViewChange, viewOptions = views, viewC
     : t("taskList.expandAllTasks", { defaultValue: "Expand all tasks" });
   return (
     <div data-canonical-toolbar="tasks" className="design-page-toolbar" role="toolbar" aria-label={t("taskList.controlsAria", { defaultValue: "Task list controls" })}>
-      {viewControl ?? <DropdownMenu>
-        <DropdownMenuTrigger asChild><Button variant="outline" className="design-toolbar-button design-view-trigger" aria-label={t("taskList.taskViewAria", { label: activeViewLabel, defaultValue: "Task view: {{label}}" })}>{activeViewLabel}<ChevronDown aria-hidden /></Button></DropdownMenuTrigger>
+      {viewControl !== undefined ? viewControl : view && onViewChange ? <DropdownMenu>
+        <DropdownMenuTrigger asChild><Button variant="outline" className="design-toolbar-button design-view-trigger" aria-label={`Task view: ${viewOptions.find(option => option.value === view)!.label}`}>{viewOptions.find(option => option.value === view)!.label}<ChevronDown aria-hidden /></Button></DropdownMenuTrigger>
         <DropdownMenuContent collisionPadding={8} align="start" className="task-list-options" aria-label={t("taskList.viewsAria", { defaultValue: "Task views" })}>
           <DropdownMenuLabel asChild><FlyoutHeader className="task-list-options-heading">{t("taskList.views", { defaultValue: "Views" })}</FlyoutHeader></DropdownMenuLabel>
           <DropdownMenuRadioGroup asChild value={view} onValueChange={value => onViewChange(value as TaskListView)}><FlyoutOptions className="task-list-options-items">
             {viewOptions.map(option => <DropdownMenuRadioItem className="task-list-options-item" key={option.value} value={option.value}>{option.label}</DropdownMenuRadioItem>)}
           </FlyoutOptions></DropdownMenuRadioGroup>
         </DropdownMenuContent>
-      </DropdownMenu>}
-      <ToolbarSearch
-        query={query}
-        onQueryChange={onQueryChange}
-        inputRef={searchRef}
-        label={t("issuesList.searchAria")}
-        placeholder={t("taskList.searchPlaceholder", { defaultValue: "Search tasks…" })}
-        clearLabel={t("searchPage.clearSearch")}
-      />
+      </DropdownMenu> : null}
+      <ToolbarSearch query={query} onQueryChange={onQueryChange} inputRef={searchRef} label={t("issuesList.searchAria")} placeholder={t("taskList.searchPlaceholder", { defaultValue: "Search tasks…" })} />
       <div className="design-view-toggle" role="group" aria-label={t("taskList.layoutAria", { defaultValue: "Task layout" })}>
         {[{ value: "list", label: t("List view"), icon: List }, { value: "board", label: t("Board view"), icon: Columns3 }].map(({ value, label, icon: Icon }) => (
           <Tooltip key={value}><TooltipTrigger asChild><Button variant="ghost" className="design-toolbar-button design-toolbar-icon" aria-label={label} aria-pressed={layout === value} onClick={() => onLayoutChange(value as "list" | "board")}><Icon aria-hidden /></Button></TooltipTrigger><TooltipContent>{label}</TooltipContent></Tooltip>
@@ -57,7 +51,7 @@ export function TaskListToolbar({ view, onViewChange, viewOptions = views, viewC
       <div className="design-toolbar-actions">
         <Tooltip><TooltipTrigger asChild><Button variant="outline" className="design-toolbar-button design-toolbar-icon" disabled={layout !== "list"} aria-label={expandLabel} onClick={onToggleExpanded}><ListTree aria-hidden /></Button></TooltipTrigger><TooltipContent>{expandLabel}</TooltipContent></Tooltip>
         <div className="design-toolbar-filter"><IssueFiltersPopover {...filters} presentation="refreshed" buttonVariant="outline" iconOnly enableExternalObjectFilters={false} /></div>
-        <Button className="design-toolbar-button design-new-task" onClick={onNewTask}><CirclePlus aria-hidden />{t("sidebar.newTask")}</Button>
+        {onNewTask ? <Button className="design-toolbar-button design-new-task" onClick={onNewTask}><CirclePlus aria-hidden />{newTaskLabel}</Button> : null}
       </div>
     </div>
   );

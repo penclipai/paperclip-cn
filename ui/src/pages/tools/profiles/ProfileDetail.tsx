@@ -1,5 +1,6 @@
 import { useTranslation } from "react-i18next";
 import { translateInstant } from "@/i18n";
+import { uiStyle } from "@/lib/ui-refresh";
 import { useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -395,8 +396,8 @@ export function ProfileDetail({
       ) : null}
 
       {archived ? (
-        <div className="rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-950">
-          {translateInstant("tools.profiles.detail.archivedNotice")}
+        <div className={uiStyle("rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-950", "rounded-lg border border-warning/30 bg-warning-surface px-4 py-3 text-sm text-warning")}>
+          This profile is archived. It does not apply to agents until it is restored.
         </div>
       ) : null}
 
@@ -556,7 +557,7 @@ function NewToolsReviewBanner({
   useTranslation();
   const appLabel = newToolsAppLabel(tools);
   return (
-    <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-950">
+    <div className={`flex flex-wrap items-center justify-between gap-3 rounded-lg border ${uiStyle("border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-950", "border-warning/30 bg-warning-surface px-4 py-3 text-sm text-warning")}`}>
       <div>
         <p className="font-medium">
           {loading
@@ -566,6 +567,7 @@ function NewToolsReviewBanner({
         <p className="text-amber-900/80">
           {translateInstant("tools.profiles.review.bannerDescription")}
         </p>
+        <p className={uiStyle("text-amber-900/80", "text-warning")}>Choose which ones this profile should allow.</p>
       </div>
       <Button size="sm" onClick={onReview}>
         {translateInstant("tools.common.review")}
@@ -709,14 +711,15 @@ function AllowList({ rows, total }: { rows: AllowRow[]; total: number }) {
   useTranslation();
   if (rows.length === 0) {
     return (
-      <div className="rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-950">
-        {translateInstant("tools.profiles.allowList.empty")}
+      <div className={uiStyle("rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-950", "rounded-lg border border-warning/30 bg-warning-surface px-4 py-3 text-sm text-warning")}>
+        This profile allows 0 tools. Agents with only this profile will not be able to use app tools.
       </div>
     );
   }
   return (
     <div className="overflow-hidden rounded-lg border border-border">
-      <table className="w-full text-sm">
+      <div className="max-w-full overflow-x-auto">
+        <table className="w-full text-sm">
         <thead>
           <tr className="border-b border-border bg-muted/40 text-left text-xs font-medium text-muted-foreground">
             <th className="px-3 py-2 font-medium">
@@ -771,9 +774,7 @@ function AllowList({ rows, total }: { rows: AllowRow[]; total: number }) {
               </td>
               <td className="px-3 py-2">
                 {row.source.startsWith("added by rule") ? (
-                  <span className="rounded bg-amber-100 px-1.5 py-0.5 text-xs text-amber-950">
-                    {row.source}
-                  </span>
+                  <span className={uiStyle("rounded bg-amber-100 px-1.5 py-0.5 text-xs text-amber-950", "rounded bg-warning-surface px-1.5 py-0.5 text-xs text-warning")}>{row.source}</span>
                 ) : (
                   <span className="text-muted-foreground">{row.source}</span>
                 )}
@@ -788,6 +789,7 @@ function AllowList({ rows, total }: { rows: AllowRow[]; total: number }) {
           ))}
         </tbody>
       </table>
+      </div>
       {rows.length > 80 ? (
         <p className="border-t border-border px-3 py-2 text-xs text-muted-foreground">
           {translateInstant("Showing 80 of")} {rows.length}{" "}

@@ -2,6 +2,7 @@ import { translateInstant } from "@/i18n";
 import { useTranslation } from "react-i18next";
 import { motion } from "motion/react";
 import { ArrowLeft, ArrowRight, Loader2 } from "lucide-react";
+import type { ReactNode } from "react";
 
 import { Button } from "../ui/button";
 import { CTA_LABEL_IN, CTA_WIDTH } from "./onboarding-motion";
@@ -24,7 +25,9 @@ export type FooterPrimaryIcon = "arrow" | "spinner" | "none";
  * `CTA_WIDTH` and `CTA_LABEL_*` for why the two halves are timed apart.
  */
 export function FooterNav({
+  compact = false,
   onBack,
+  secondaryAction,
   primaryLabel,
   primaryDisabled,
   loading,
@@ -32,7 +35,9 @@ export function FooterNav({
   primaryIcon,
   onPrimary,
 }: {
+  compact?: boolean;
   onBack?: () => void;
+  secondaryAction?: ReactNode;
   primaryLabel: string;
   primaryDisabled?: boolean;
   loading?: boolean;
@@ -52,8 +57,8 @@ export function FooterNav({
   const icon: FooterPrimaryIcon = primaryIcon ?? (loading ? "spinner" : "arrow");
 
   return (
-    <div className="flex items-center justify-between pt-9">
-      {onBack ? (
+    <div className={`flex items-center justify-between motion-safe:transition-[padding-top] motion-safe:duration-200 ${compact ? "pt-4.5" : "pt-9"}`}>
+      {secondaryAction ?? (onBack ? (
         // Same size as the primary, not a tier down. Back is ghost until you
         // point at it, and a shorter pill made the hover surface read as a
         // different kind of control sitting slightly low in the row rather than
@@ -72,7 +77,7 @@ export function FooterNav({
           {translateInstant("common.back")}</Button>
       ) : (
         <span />
-      )}
+      ))}
       {/*
         `layout` on the button and `popLayout` on its contents are what make the
         width ease rather than jump: the outgoing label leaves the flow at once,

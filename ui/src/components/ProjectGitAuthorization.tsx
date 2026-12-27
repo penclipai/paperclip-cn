@@ -1,6 +1,6 @@
 import { translateInstant } from "@/i18n";
 import { useTranslation } from "react-i18next";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { Project } from "@penclipai/shared";
 import { projectsApi } from "@/api/projects";
@@ -8,9 +8,32 @@ import { Button } from "./ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "./ui/select";
 import { ANALYTICS_MASK_CLASS } from "@/lib/analytics/privacy";
 import { cn } from "@/lib/utils";
+import { useProjectRepositoryOptions } from "./ProjectRepositoryInput";
+
+function repositoryUrlKey(url: string) {
+  return url.toLowerCase().replace(/\/$/, "").replace(/\.git$/, "");
+}
 
 export function ProjectGitAuthorization({ project }: { project: Project }) {
   useTranslation();
+  const repositories = useProjectRepositoryOptions(project.companyId).data?.repositories;
+  const visibilityByUrl = useMemo(
+    () => new Map(repositories?.map((repo) => [repositoryUrlKey(repo.url), repo.private])),
+    [repositories],
+  );
+  const hasPrivateRepo = project.workspaces.some(({ repoUrl, metadata }) => {
+    if (!repoUrl) return false;
+    const url = repositoryUrlKey(repoUrl);
+    return visibilityByUrl.get(url) ?? (
+      metadata?.githubRepositoryPrivate === true &&
+      typeof metadata.githubRepositoryUrl === "string" &&
+      repositoryUrlKey(metadata.githubRepositoryUrl) === url
+    );
+  });
+  return hasPrivateRepo ? <GitAuthorizationForm project={project} /> : null;
+}
+
+function GitAuthorizationForm({ project }: { project: Project }) {
   const client = useQueryClient();
   const key = ["project-git-authorization", project.companyId, project.id];
   const authorization = useQuery({

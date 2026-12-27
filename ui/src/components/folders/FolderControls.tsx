@@ -1,11 +1,13 @@
 import { translateInstant } from "@/i18n";
 import { useTranslation } from "react-i18next";
+import { uiRefresh, uiStyle } from "@/lib/ui-refresh";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import {
   Check,
   ChevronDown,
   Folder as FolderIcon,
   MoreHorizontal,
+  PanelLeftClose,
   Plus,
   Search,
   Trash2,
@@ -13,6 +15,7 @@ import {
 } from "lucide-react";
 import type { FolderKind, FolderListItem, FolderListResult } from "@penclipai/shared";
 import { Button } from "@/components/ui/button";
+import { ColorSwatch } from "@/components/ui/color-swatch";
 import {
   Dialog,
   DialogContent,
@@ -149,7 +152,7 @@ export function FolderChip({
     <Button variant="outline" size="sm" className="max-w-full justify-start" onClick={onClick}>
       {selection === "all" ? <FolderIcon className="mr-2 h-3.5 w-3.5" /> : <FolderSwatch color={folder?.color} className="mr-2" />}
       <span className="truncate">{selectionLabel({ folders: result?.folders ?? [], selection, allLabel })}</span>
-      <span className="ml-2 text-xs text-muted-foreground">{selectionCount(result, selection)}</span>
+      <span className="count-badge ml-2 text-xs text-muted-foreground">{selectionCount(result, selection)}</span>
       <ChevronDown className="ml-1 h-3.5 w-3.5 shrink-0" />
     </Button>
   );
@@ -166,6 +169,7 @@ export function FolderRail({
   onRename,
   onEdit,
   onDelete,
+  onCollapse,
 }: {
   result: FolderListResult | null | undefined;
   selection: FolderSelection;
@@ -177,6 +181,7 @@ export function FolderRail({
   onRename: (folder: FolderListItem, name: string) => void;
   onEdit: (folder: FolderListItem) => void;
   onDelete: (folder: FolderListItem) => void;
+  onCollapse?: () => void;
 }) {
   useTranslation();
   const folders = result?.folders ?? [];
@@ -218,8 +223,10 @@ export function FolderRail({
         onClick={() => onSelect(key)}
       >
         <span className="flex h-4 w-4 items-center">{icon}</span>
-        <span className="truncate">{label}</span>
-        <span className="text-xs text-muted-foreground">{count}</span>
+        <span className="flex h-6 min-w-0 items-center rounded-sm border border-transparent px-1">
+          <span className="truncate">{label}</span>
+        </span>
+        <span className="count-badge text-xs text-muted-foreground">{count}</span>
         <span aria-hidden="true" className="h-6 w-6" />
       </button>
     );
@@ -229,9 +236,16 @@ export function FolderRail({
     <nav aria-label={`${itemLabelPlural} folders`} className="hidden w-(--sz-folder-rail) shrink-0 border-r border-border pr-3 md:block">
       <div className="mb-2 flex items-center justify-between gap-2 px-2">
         <div className="text-(length:--text-micro) font-medium uppercase tracking-wide text-muted-foreground">{translateInstant("folders.title")}</div>
-        <Button variant="ghost" size="icon-sm" title={translateInstant("folders.newFolder")} onClick={onCreate}>
-          <Plus className="h-3.5 w-3.5" />
-        </Button>
+        <div className="flex items-center gap-0.5">
+          <Button variant="ghost" size="icon-sm" title="New folder" aria-label="New folder" onClick={onCreate}>
+            <Plus className="h-3.5 w-3.5" />
+          </Button>
+          {onCollapse ? (
+            <Button variant="ghost" size="icon-sm" title="Collapse folders" aria-label="Collapse folders" onClick={onCollapse}>
+              <PanelLeftClose className="h-3.5 w-3.5" />
+            </Button>
+          ) : null}
+        </div>
       </div>
       {loading ? (
         <div className="space-y-2">
@@ -325,14 +339,16 @@ export function FolderRailItem({
               if (event.key === "Escape") onRenameCancel();
             }}
             onBlur={onRenameCommit}
-            className="h-6 min-w-0 flex-1 rounded-sm border border-border bg-background px-1 text-sm outline-none"
+            className={`h-6 min-w-0 flex-1 rounded-sm border ${uiStyle("border-border bg-background px-1 text-sm outline-none", "field-outline bg-background px-1 text-sm")}`}
             autoFocus
           />
         ) : (
-          <span className="truncate">{folder.name}</span>
+          <span className="flex h-6 min-w-0 flex-1 items-center rounded-sm border border-transparent px-1">
+            <span className="truncate">{folder.name}</span>
+          </span>
         )}
       </button>
-      <span className="text-xs text-muted-foreground">{folder.itemCount}</span>
+      <span className="count-badge text-xs text-muted-foreground">{folder.itemCount}</span>
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
           <Button
@@ -521,7 +537,7 @@ function MobileFolderRow({
     >
       {all ? <FolderIcon className="h-3.5 w-3.5 text-muted-foreground" /> : <FolderSwatch color={color} />}
       <span className="min-w-0 flex-1 truncate">{label}</span>
-      <span className="text-xs text-muted-foreground">{count}</span>
+      <span className="count-badge text-xs text-muted-foreground">{count}</span>
       {selected ? <Check className="h-3.5 w-3.5" /> : null}
     </button>
   );
@@ -660,16 +676,13 @@ export function FolderFormDialog({
             <div className="text-sm font-medium">{translateInstant("common.color")}</div>
             <div className="flex flex-wrap gap-2">
               {FOLDER_COLORS.map((swatch) => (
-                <button
+                <ColorSwatch
+                  variant="folder"
                   key={swatch}
-                  type="button"
-                  aria-label={`Use folder color ${swatch}`}
-                  className={cn(
-                    "h-7 w-7 rounded-md border border-border",
-                    color === swatch && "ring-2 ring-ring ring-offset-2 ring-offset-background",
-                  )}
-                  style={{ backgroundColor: FOLDER_COLOR_VALUES[swatch] }}
-                  onClick={() => setColor(swatch)}
+                  color={FOLDER_COLOR_VALUES[swatch]}
+                  label={`Use folder color ${swatch}`}
+                  selected={color === swatch}
+                  onSelect={() => setColor(swatch)}
                 />
               ))}
               <button
@@ -678,6 +691,7 @@ export function FolderFormDialog({
                   "h-7 rounded-md border border-border px-2 text-xs text-muted-foreground",
                   color == null && "ring-2 ring-ring ring-offset-2 ring-offset-background",
                 )}
+                aria-pressed={uiRefresh ? color == null : undefined}
                 onClick={() => setColor(null)}
               >
                 {translateInstant("common.none")}</button>

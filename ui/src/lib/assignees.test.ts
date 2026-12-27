@@ -26,7 +26,7 @@ describe("assignee selection helpers", () => {
     expect(option).toEqual({
       id: "user:local-board",
       label: "Me",
-      searchText: "me board human local-board",
+      searchText: "me user human local-board",
     });
     expect(parseAssigneeValue(option.id)).toEqual({
       assigneeAgentId: null,
@@ -57,7 +57,7 @@ describe("assignee selection helpers", () => {
   it("formats actual user labels without current-user substitution", () => {
     expect(formatUserLabel("user-1", new Map([["user-1", "Dotta"]]))).toBe("Dotta");
     expect(formatUserLabel("user-1", new Map([["user-2", "Someone Else"]]))).toBe("user-");
-    expect(formatUserLabel("local-board")).toBe("Board");
+    expect(formatUserLabel("local-board")).toBe("Local user");
   });
 
   it("suggests the last non-me commenter without changing the actual assignee encoding", () => {

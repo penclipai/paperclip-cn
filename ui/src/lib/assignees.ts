@@ -95,7 +95,7 @@ export function currentUserAssigneeOption(currentUserId: string | null | undefin
   return [{
     id: assigneeValueFromSelection({ assigneeUserId: currentUserId }),
     label: translateInstant("Me"),
-    searchText: currentUserId === "local-board" ? "me board human local-board" : `me human ${currentUserId}`,
+    searchText: currentUserId === "local-board" ? "me board user human local-board" : `me human ${currentUserId}`,
   }];
 }
 

@@ -234,6 +234,11 @@
     "zh-CN": "Paperclip 无法加载恢复此连接所需的提供商详情，保留的连接未发生变化。",
     "reviewedEnglishHash": "e1168a08294f3c2180059b8852998a9935611306104312bb95e987ea2365d015"
   },
+  "Paperclip couldn’t read the provider’s sign-in settings. Confirm the server address or try again shortly.": {
+    "en": "Paperclip couldn’t read the provider’s sign-in settings. Confirm the server address or try again shortly.",
+    "zh-CN": "Paperclip 无法读取提供商的登录设置。请确认服务器地址或稍后重试。",
+    "reviewedEnglishHash": "b0cf0d85710e171478cfd71a71924ebfedf16f690eeb1f9ef69f94c4e2d45b9b"
+  },
   "Paperclip creates a fresh one-hour runtime token when an agent run starts, then revokes it when the run ends. Codex can receive the same gateway through both an app connection and the managed-gateway path, so one run may leave two revoked rows. These are audit history, not repeated manual tokens.": {
     "en": "Paperclip creates a fresh one-hour runtime token when an agent run starts, then revokes it when the run ends. Codex can receive the same gateway through both an app connection and the managed-gateway path, so one run may leave two revoked rows. These are audit history, not repeated manual tokens.",
     "zh-CN": "智能体运行开始时，Paperclip 会创建一个有效期为一小时的新运行时令牌，并在运行结束时撤销。Codex 可通过应用连接和托管网关两种路径接入同一网关，因此一次运行可能留下两条已撤销记录。这些属于审计历史，并非重复的手动令牌。",

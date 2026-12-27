@@ -1,4 +1,5 @@
 import { translateInstant } from "@/i18n";
+import { uiStyle } from "@/lib/ui-refresh";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { KeyRound, Plus, ServerCog, Trash2, Variable } from "lucide-react";
@@ -191,7 +192,7 @@ function DeliveryBadge({ mode }: { mode: "env" | "api" }) {
     return (
       <Badge
         variant="outline"
-        className="h-5 gap-1 px-1.5 text-(length:--text-nano) font-normal border-sky-500/30 bg-sky-500/10 text-sky-700 dark:text-sky-300"
+        className={`h-5 gap-1 px-1.5 text-(length:--text-nano) font-normal ${uiStyle("border-sky-500/30 bg-sky-500/10 text-sky-700 dark:text-sky-300", "border-info/30 bg-info-surface text-info")}`}
       >
         <Variable className="size-3" /> {translateInstant("agentSecretAccess.envVar")}</Badge>
     );
@@ -448,7 +449,7 @@ export function AgentSecretAccessEditor({
             return (
               <div
                 key={proposal.id}
-                className="flex flex-col gap-2 rounded-md border border-amber-500/30 bg-amber-500/5 px-2.5 py-2 text-xs sm:flex-row sm:items-center"
+                className={`flex flex-col gap-2 rounded-md border ${uiStyle("border-amber-500/30 bg-amber-500/5", "border-warning/30 bg-warning-surface")} px-2.5 py-2 text-xs sm:flex-row sm:items-center`}
               >
                 <div className="min-w-0 flex-1 space-y-1">
                   <div className="flex min-w-0 flex-wrap items-center gap-1.5">
@@ -619,7 +620,7 @@ export function AgentSecretAccessEditor({
                         </PopoverContent>
                       </Popover>
                       <select
-                        className="h-9 shrink-0 rounded-md border border-border bg-background px-2 text-xs outline-none disabled:cursor-not-allowed disabled:opacity-60"
+                        className={`h-9 shrink-0 rounded-md border ${uiStyle("border-border bg-background px-2 text-xs outline-none", "field-outline bg-background px-2 text-xs")} disabled:cursor-not-allowed disabled:opacity-60`}
                         value={row.version === undefined ? "latest" : String(row.version)}
                         onChange={(event) => {
                           const raw = event.target.value;
@@ -682,8 +683,9 @@ export function AgentSecretAccessEditor({
         </button>
       </div>
 
-      <p className="text-(length:--text-micro) text-muted-foreground/70">
-        {deliveryModeDescription("api")} {translateInstant("agentSecretAccess.readByAlias")}{" "}<code>GET /agents/me/secrets</code>{translateInstant(".")}</p>
+      <p className={uiStyle("text-(length:--text-micro) text-muted-foreground/70", "text-(length:--text-micro) text-muted-foreground")}>
+        {deliveryModeDescription("api")} The agent reads them by alias through <code>GET /agents/me/secrets</code>.
+      </p>
     </div>
   );
 }

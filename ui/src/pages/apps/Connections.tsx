@@ -1,11 +1,11 @@
 import { translateInstant } from "@/i18n";
 import { useTranslation } from "react-i18next";
+import { uiStyle } from "@/lib/ui-refresh";
 import { connectionRemovalToast, GOOGLE_CONTENT_DELETION_NOTICE } from "@/features/connections/googleAccessRemoval";
-import { useAuthorizationWindow } from "@/hooks/useAuthorizationWindow";
 import { isGoogleWorkspaceConnectionConfig, isRetiredComposioConnection, RETIRED_COMPOSIO_MESSAGE } from "@penclipai/shared";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { AppWindow, Cloud, Loader2, ShieldAlert, ShieldCheck, ShieldQuestion, Trash2 } from "lucide-react";
+import { AppWindow, Loader2, ShieldAlert, ShieldCheck, ShieldQuestion, Trash2 } from "lucide-react";
 import type {
   ToolApplication,
   ToolConnection,
@@ -92,6 +92,12 @@ function statusFor(application: ToolApplication, connections: ToolConnection[]):
   if (connections.length === 0) {
     return { label: translateInstant("apps.notConnected.notConnected"), tone: "not_connected" };
   }
+  if (connections.every((connection) => connection.status === "draft" && (connection.firstSignInPending === true || connection.authKind !== "oauth"))) {
+    return { label: translateInstant("Setup incomplete"), tone: "attention" };
+  }
+  if (connections.every((connection) => connection.status === "draft")) {
+    return { label: translateInstant("Needs attention"), tone: "attention" };
+  }
   if (
     application.status === "disabled" ||
     application.status === "archived" ||
@@ -111,8 +117,8 @@ function rowNeedsAttention(row: AppRow): boolean {
 }
 
 const STATUS_CLASS: Record<AppStatus["tone"], string> = {
-  connected: "border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300",
-  attention: "border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-300",
+  connected: uiStyle("border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300", "border-success/30 bg-success-surface text-success"),
+  attention: uiStyle("border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-300", "border-warning/30 bg-warning-surface text-warning"),
   paused: "border-border bg-muted text-muted-foreground",
   not_connected: "border-border bg-background text-muted-foreground",
 };
@@ -122,7 +128,7 @@ export function Connections() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const { pushToast } = useToast();
-  const { selectedCompany, selectedCompanyId } = useCompany();
+  const { selectedCompanyId } = useCompany();
   const { setBreadcrumbs } = useBreadcrumbs();
   const reviewCount = useReviewCount();
   const [filter, setFilter] = useState<StatusFilter>("all");
@@ -166,30 +172,9 @@ export function Connections() {
     queryFn: () => accessApi.listUserDirectory(selectedCompanyId!),
     enabled: !!selectedCompanyId,
   });
-  const connectorEnrollmentQuery = useQuery({
-    queryKey: ["cloud-connector", "enrollment"],
-    queryFn: () => toolsApi.getCloudConnectorEnrollment(),
-    // An unanswered Cloud check is a successful response, so query retries do
-    // not run; check again on a timer until Cloud answers.
-    refetchInterval: (query) => query.state.data?.status === "unreachable" ? CLOUD_RECHECK_INTERVAL_MS : false,
-  });
-  const authorization = useAuthorizationWindow();
   const galleryView = useQueryView(galleryQuery);
   const applicationsView = useQueryView(applicationsQuery);
   const connectionsView = useQueryView(connectionsQuery);
-  const connectorEnrollmentView = useQueryView(connectorEnrollmentQuery);
-  const startConnectorEnrollment = useMutation({
-    mutationFn: () => toolsApi.startCloudConnectorEnrollment(selectedCompanyId!, selectedCompany?.name),
-    onSuccess: async (status) => {
-      if (status.verificationUrl) await authorization.open(status.verificationUrl);
-      else authorization.cancel();
-    },
-    onError: (error) => pushToast({
-      title: translateInstant("Couldn’t reach Paperclip Cloud"),
-      body: describeError(error).body,
-      tone: "error",
-    }),
-  });
 
   const deleteConnection = useMutation({
     mutationFn: (target: {
@@ -335,20 +320,6 @@ export function Connections() {
 
   return (
     <div className="max-w-5xl space-y-5">
-      {authorization.fallback}
-      {!(connectorEnrollmentQuery.isLoading || connectorEnrollmentView.kind === "reconnecting") ? (
-        <CloudConnectorEnrollmentBanner
-          status={connectorEnrollmentQuery.data}
-          unavailable={connectorEnrollmentView.kind === "error"}
-          busy={startConnectorEnrollment.isPending}
-          onEnable={() => {
-            authorization.reserve();
-            const verificationUrl = connectorEnrollmentQuery.data?.verificationUrl;
-            if (verificationUrl) void authorization.open(verificationUrl).catch(error => pushToast({ title: translateInstant("connections.openSignInFailed"), body: describeError(error).body, tone: "error" }));
-            else startConnectorEnrollment.mutate();
-          }}
-        />
-      ) : null}
       {loading ? (
         <div className="space-y-3">
           <Skeleton className="h-8 w-40" />
@@ -385,16 +356,18 @@ export function Connections() {
             <button
               type="button"
               onClick={() => navigate("/apps/review")}
-              className="flex w-full items-center gap-3 rounded-xl border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-left transition-colors hover:bg-amber-500/15"
+              className={`flex w-full items-center gap-3 rounded-xl border ${uiStyle("border-amber-500/40 bg-amber-500/10 px-4 py-3 text-left transition-colors hover:bg-amber-500/15", "border-warning/30 bg-warning-surface px-4 py-3 text-left transition-colors hover:bg-warning/15")}`}
             >
-              <ShieldQuestion className="h-5 w-5 shrink-0 text-amber-600 dark:text-amber-400" />
+              <ShieldQuestion className={uiStyle("h-5 w-5 shrink-0 text-amber-600 dark:text-amber-400", "h-5 w-5 shrink-0 text-warning")} />
               <div className="min-w-0 flex-1">
-                <div className="text-sm font-semibold text-amber-900 dark:text-amber-100">
-                  {reviewCount} {reviewCount === 1 ? "action is" : "actions are"} {translateInstant("apps.sidebar.waitingForApproval")}</div>
-                <div className="truncate text-xs text-amber-700 dark:text-amber-300">
-                  {translateInstant("apps.connections.reviewDescription")}</div>
+                <div className={uiStyle("text-sm font-semibold text-amber-900 dark:text-amber-100", "text-sm font-semibold text-warning")}>
+                  {reviewCount} {reviewCount === 1 ? "action is" : "actions are"} waiting for your OK
+                </div>
+                <div className={uiStyle("truncate text-xs text-amber-700 dark:text-amber-300", "truncate text-xs text-warning")}>
+                  {translateInstant("apps.connections.reviewDescription")}
+                </div>
               </div>
-              <span className="shrink-0 text-xs font-semibold text-amber-800 dark:text-amber-200">{translateInstant("apps.connections.reviewArrow")}</span>
+              <span className={uiStyle("shrink-0 text-xs font-semibold text-amber-800 dark:text-amber-200", "shrink-0 text-xs font-semibold text-warning")}>{translateInstant("apps.connections.reviewArrow")}</span>
             </button>
           )}
 
@@ -402,22 +375,22 @@ export function Connections() {
             <button
               type="button"
               onClick={() => setFilter("attention")}
-              className="flex w-full items-center gap-3 rounded-xl border border-red-500/40 bg-red-500/10 px-4 py-3 text-left transition-colors hover:bg-red-500/15"
+              className={`flex w-full items-center gap-3 rounded-xl border ${uiStyle("border-red-500/40 bg-red-500/10 px-4 py-3 text-left transition-colors hover:bg-red-500/15", "border-destructive/30 bg-danger-surface px-4 py-3 text-left transition-colors hover:bg-destructive/15")}`}
             >
-              <ShieldAlert className="h-5 w-5 shrink-0 text-red-600 dark:text-red-400" />
+              <ShieldAlert className={uiStyle("h-5 w-5 shrink-0 text-red-600 dark:text-red-400", "h-5 w-5 shrink-0 text-destructive")} />
               <div className="min-w-0 flex-1">
-                <div className="text-sm font-semibold text-red-900 dark:text-red-100">
+                <div className={uiStyle("text-sm font-semibold text-red-900 dark:text-red-100", "text-sm font-semibold text-destructive")}>
                   {rowsNeedingAttention.length} {rowsNeedingAttention.length === 1 ? "connection needs" : "connections need"} attention
                 </div>
-                <div className="truncate text-xs text-red-700 dark:text-red-300">
+                <div className={uiStyle("truncate text-xs text-red-700 dark:text-red-300", "truncate text-xs text-destructive")}>
                   {floatSummary(rowsNeedingAttention)}
                 </div>
               </div>
-              <span className="shrink-0 text-xs font-semibold text-red-800 dark:text-red-200">{translateInstant("apps.connections.fixArrow")}</span>
+              <span className={uiStyle("shrink-0 text-xs font-semibold text-red-800 dark:text-red-200", "shrink-0 text-xs font-semibold text-destructive")}>{translateInstant("apps.connections.fixArrow")}</span>
             </button>
           )}
 
-          <div className={cn("overflow-hidden rounded-lg border border-border", ANALYTICS_MASK_CLASS)}>
+          <div className={cn("max-w-full overflow-x-auto rounded-lg border border-border", ANALYTICS_MASK_CLASS)}>
             <table className="w-full text-sm">
               <thead>
                 <tr className="border-b border-border bg-muted/40 text-left text-(length:--text-micro) font-semibold uppercase tracking-wide text-muted-foreground">
@@ -462,7 +435,7 @@ export function Connections() {
                       onClick={() => navigate(appHref)}
                       className={cn(
                         "cursor-pointer border-b border-border transition-colors last:border-0 hover:bg-muted/30",
-                        attention && "bg-amber-500/[0.06]",
+                        attention && uiStyle("bg-amber-500/[0.06]", "bg-warning-surface"),
                       )}
                     >
                       <td className="px-4 py-3">
@@ -602,70 +575,6 @@ export function Connections() {
   );
 }
 
-const CLOUD_RECHECK_INTERVAL_MS = 15_000;
-
-function CloudConnectorEnrollmentBanner({
-  status,
-  unavailable,
-  busy,
-  onEnable,
-}: {
-  status: Awaited<ReturnType<typeof toolsApi.getCloudConnectorEnrollment>> | undefined;
-  unavailable: boolean;
-  busy: boolean;
-  onEnable: () => void;
-}) {
-  useTranslation();
-  if (status?.configured) {
-    return (
-      <div className="flex flex-wrap items-center gap-3 rounded-lg border border-border bg-card px-4 py-3">
-        <ShieldCheck className="h-5 w-5 text-primary" />
-        <div className="min-w-0 flex-1">
-          <div className="text-sm font-semibold text-foreground">{translateInstant("Paperclip-managed sign-in is ready")}</div>
-          <div className="truncate text-xs text-muted-foreground">
-            {translateInstant("Provider authorization uses")}{" "}{status.brokerBaseUrl}{translateInstant("; credentials stay in this instance.")}</div>
-        </div>
-      </div>
-    );
-  }
-  // Neither state can be fixed by enrolling: Cloud did not answer, or the
-  // managed settings are incomplete and only an administrator can finish them.
-  if (unavailable || status?.status === "unreachable" || status?.status === "misconfigured") {
-    return (
-      <div className="flex items-center gap-3 rounded-lg border border-border bg-card px-4 py-3">
-        <Cloud className="h-5 w-5 text-muted-foreground" />
-        <div className="text-sm text-muted-foreground">
-          {status?.status === "unreachable"
-            ? translateInstant("apps.connections.cloudUnreachable", { defaultValue: "Paperclip couldn’t reach Paperclip Cloud. Managed sign-in will be checked again shortly." })
-            : status?.status === "misconfigured"
-            ? translateInstant("apps.connections.cloudMisconfigured", { defaultValue: "Paperclip Cloud settings on this instance are incomplete. Ask your instance administrator to finish them." })
-            : translateInstant("Paperclip Cloud enrollment status is unavailable.")}
-        </div>
-      </div>
-    );
-  }
-  return (
-    <div className="flex flex-wrap items-center gap-3 rounded-lg border border-border bg-card px-4 py-3">
-      <Cloud className="h-5 w-5 text-muted-foreground" />
-      <div className="min-w-0 flex-1">
-        <div className="text-sm font-semibold text-foreground">
-          {status?.status === "pending"
-            ? translateInstant("apps.connections.finishCloudEnrollment", { defaultValue: "Finish Paperclip Cloud enrollment" })
-            : translateInstant("apps.connections.enableManagedSignIn", { defaultValue: "Enable Paperclip-managed sign-in" })}
-        </div>
-        <div className="text-xs text-muted-foreground">
-          {translateInstant("Confirm this server’s exact address before Cloud can return encrypted Google credentials to it.")}</div>
-      </div>
-      <Button variant="outline" size="sm" disabled={busy} onClick={onEnable}>
-        {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
-        {status?.status === "pending"
-          ? translateInstant("apps.connections.continueEnrollment", { defaultValue: "Continue enrollment" })
-          : translateInstant("Enable")}
-      </Button>
-    </div>
-  );
-}
-
 function FilterChip({
   active,
   tone = "default",
@@ -689,7 +598,7 @@ function FilterChip({
         disabled && "cursor-not-allowed opacity-50",
         active
           ? tone === "danger"
-            ? "border-red-500/40 bg-red-500/10 text-red-700 dark:text-red-300"
+            ? uiStyle("border-red-500/40 bg-red-500/10 text-red-700 dark:text-red-300", "border-destructive/30 bg-danger-surface text-destructive")
             : "border-foreground/30 bg-foreground/[0.06] text-foreground"
           : "border-border bg-background text-muted-foreground hover:border-foreground/30 hover:text-foreground",
       )}

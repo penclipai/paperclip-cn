@@ -38,7 +38,6 @@ const nodeSuites = [
   "scripts/__tests__/pnpm-invocation.test.mjs",
   "scripts/__tests__/vitest-collection-batches.test.mjs",
   "scripts/__tests__/vitest-invocation.test.mjs",
-  "scripts/__tests__/storybook-glob-compat.test.mjs",
 ];
 const nodeResult = spawnSync(process.execPath, ["--test", ...nodeSuites], { stdio: "inherit", shell: false });
 if (nodeResult.error || nodeResult.status !== 0) {

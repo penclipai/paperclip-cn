@@ -1,23 +1,58 @@
 import type { ReactNode } from "react";
 import { Link } from "@/lib/router";
+import { Badge } from "@/components/ui/badge";
+import { useCompany } from "@/context/CompanyContext";
 import { useStreamlinedUiEnabled } from "@/hooks/useStreamlinedUiEnabled";
+import { usePendingMcpSkillReviewCount } from "@/components/skills/ConnectedAppSkills";
 import { SKILLS_NAVIGATION_HREFS, type SkillsNavigationView } from "@/pages/skills/skills-navigation";
 import { useTranslation } from "react-i18next";
 
 const views = [
-  { value: "installed", labelKey: "companySkills.discoveryTab.installed" },
-  { value: "discover", labelKey: "Discover" },
-  { value: "authored", labelKey: "folders.mySkills" },
+  { value: "installed", label: "Installed" },
+  { value: "discover", label: "Discover" },
+  { value: "review", label: "Review" },
+  { value: "authored", label: "My Skills" },
 ] as const;
 
 /** Route navigation with the canonical tab appearance. Sources stays in the actions menu. */
-export function SkillsNavigationTabs({ activeView }: { activeView: SkillsNavigationView }) {
+export function SkillsNavigationTabs({
+  activeView,
+  reviewCount,
+}: {
+  activeView: SkillsNavigationView;
+  reviewCount?: number;
+}) {
   const { t } = useTranslation();
-  return <nav aria-label={t("companySkills.navigation.ariaLabel", { defaultValue: "Skills views" })} data-canonical-tabs="standard" className="canonical-tab-list">
-    {views.map(view => <Link key={view.value} to={SKILLS_NAVIGATION_HREFS[view.value]}
-      className="canonical-tab" data-state={activeView === view.value ? "active" : "inactive"}
-      aria-current={activeView === view.value ? "page" : undefined}>{t(view.labelKey)}</Link>)}
-  </nav>;
+  const { selectedCompanyId } = useCompany();
+  const queriedReviewCount = usePendingMcpSkillReviewCount(
+    reviewCount === undefined ? selectedCompanyId : null,
+  );
+  const badgeCount = reviewCount ?? queriedReviewCount;
+
+  return (
+    <nav aria-label={t("companySkills.navigation.ariaLabel", { defaultValue: "Skills views" })} data-canonical-tabs="standard" className="canonical-tab-list">
+      {views.map((view) => (
+        <Link
+          key={view.value}
+          to={SKILLS_NAVIGATION_HREFS[view.value]}
+          className="canonical-tab"
+          data-state={activeView === view.value ? "active" : "inactive"}
+          aria-current={activeView === view.value ? "page" : undefined}
+        >
+          <span>{view.label}</span>
+          {view.value === "review" && badgeCount > 0 ? (
+            <Badge
+              className="count-unread count-compact"
+              data-skills-review-badge
+              aria-label={`${badgeCount} pending skill ${badgeCount === 1 ? "review" : "reviews"}`}
+            >
+              {badgeCount > 99 ? "99+" : badgeCount}
+            </Badge>
+          ) : null}
+        </Link>
+      ))}
+    </nav>
+  );
 }
 
 /** Standalone Skills pages share navigation beneath their own header controls. */

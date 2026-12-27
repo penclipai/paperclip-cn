@@ -132,12 +132,11 @@ export function ChatIdentityConfirm() {
     );
   }
   const identity = preview.data;
-  const paperclipAccount = local
-    ? "Local Board"
-    : session.data?.user.name?.trim() ||
-      session.data?.user.email?.trim() ||
-      session.data?.user.id ||
-      "the signed-in account";
+  const paperclipAccount = local ? "Local user" :
+    session.data?.user.name?.trim() ||
+    session.data?.user.email?.trim() ||
+    session.data?.user.id ||
+    "the signed-in account";
   if (confirmed) {
     return (
       <main className="mx-auto max-w-lg space-y-5 px-6 py-12">
@@ -153,14 +152,26 @@ export function ChatIdentityConfirm() {
             {translateInstant(".")}
           </p>
         </div>
-        {identity.provider === "slack" && (
+        {identity.provider === "slack" && <Button asChild><a href="https://app.slack.com/" target="_blank" rel="noopener noreferrer">{translateInstant("Return to Slack")}</a></Button>}
+        {identity.provider === "microsoft-teams" && (
           <Button asChild>
             <a
-              href="https://app.slack.com/"
+              href="https://teams.microsoft.com/"
               target="_blank"
               rel="noopener noreferrer"
             >
-              {translateInstant("Return to Slack")}
+              Return to Microsoft Teams
+            </a>
+          </Button>
+        )}
+        {identity.provider === "telegram" && (
+          <Button asChild>
+            <a
+              href={identity.botUsername ? `https://t.me/${encodeURIComponent(identity.botUsername.replace(/^@/, ""))}` : "https://t.me/"}
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              Return to Telegram
             </a>
           </Button>
         )}
@@ -219,27 +230,10 @@ export function ChatIdentityConfirm() {
       ) : null}
       {identity.canConfirm === false ? (
         <div className="space-y-3">
-          <p className="text-sm">
-            {translateInstant("You need membership in", { defaultValue: "You need membership in" })} {identity.companyName} {translateInstant("before linking this account.", { defaultValue: "before linking this account." })}
-          </p>
-          {requestAccess.isSuccess ? (
-            <p role="status" className="text-sm">
-              {translateInstant("Access requested. An admin can approve it in Paperclip. After approval, return here to confirm; if this link expires, send the connect command in Slack again.", { defaultValue: "Access requested. An admin can approve it in Paperclip. After approval, return here to confirm; if this link expires, send the connect command in Slack again." })}
-            </p>
-          ) : (
-            <Button
-              disabled={requestAccess.isPending || !identity.selfService}
-              onClick={() => requestAccess.mutate()}
-            >
-              {translateInstant("Request access", { defaultValue: "Request access" })}
-            </Button>
-          )}
-          {requestAccess.error ? (
-            <p role="alert" className="text-sm text-destructive">
-              Couldn&apos;t request access. The link may have expired. Send the
-              connect command again and retry.
-            </p>
-          ) : null}
+          <p className="text-sm">You need membership in {identity.companyName} before linking this account.</p>
+          {requestAccess.isSuccess ? <p role="status" className="text-sm">Access requested. An admin can approve it in Paperclip. After approval, return here to confirm; if this link expires, send the connect command in {providerNames[identity.provider]} again.</p>
+            : <Button disabled={requestAccess.isPending || !identity.selfService} onClick={() => requestAccess.mutate()}>{translateInstant("Request access", { defaultValue: "Request access" })}</Button>}
+          {requestAccess.error ? <p role="alert" className="text-sm text-destructive">Couldn&apos;t request access. The link may have expired. Send the connect command again and retry.</p> : null}
         </div>
       ) : (
         <Button disabled={confirm.isPending} onClick={() => confirm.mutate()}>

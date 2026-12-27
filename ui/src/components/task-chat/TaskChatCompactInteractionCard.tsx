@@ -1,5 +1,7 @@
 import { translateInstant } from "@/i18n";
 import { useTranslation } from "react-i18next";
+import { uiStyle } from "@/lib/ui-refresh";
+import { ProjectGitAuthorizationRequestCard } from "@/components/ProjectGitAuthorizationRequestCard";
 import { itemVerdictHref } from "@/lib/item-verdict-links";
 import { Link } from "@/lib/router";
 import {
@@ -12,6 +14,7 @@ import {
 import {
   Check,
   CheckCircle2,
+  FileText,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
@@ -24,21 +27,21 @@ import {
   Plug,
   Repeat,
   LayoutList,
+  Layers,
   Search,
   Target,
   X,
   Zap,
 } from "lucide-react";
 import type { IssueDocument } from "@penclipai/shared";
-import type {
-  PaperclipQuestionResponse,
-  PaperclipQuestionSet,
-} from "@penclipai/adapter-utils";
 import { InteractionPreparationNotice } from "@/components/InteractionPreparationNotice";
 import { IssueThreadInteractionCard } from "@/components/IssueThreadInteractionCard";
+import { DecisionViewCard } from "@/components/decision-view/DecisionViewCard";
 import { ToolActionAuditHashCopy } from "@/components/ToolActionAuditHashCopy";
+import { formatBoundedJsonText } from "@/lib/transcriptPresentation";
 import { ConnectionIntentInteractionBody } from "@/features/connections/ConnectionIntentInteractionBody";
 import { RoutineSuggestionCard } from "@/components/RoutineSuggestionCard";
+import { ConnectedRoutineTemplateOfferCard } from "@/components/routines/ConnectedRoutineTemplateOfferCard";
 import { BarProposalCard } from "@/components/responsibilities/BarProposalCard";
 import { AutomationProposalCard } from "@/components/responsibilities/AutomationProposalCard";
 import { DashboardChangesCard } from "@/components/responsibilities/DashboardChangesCard";
@@ -61,8 +64,6 @@ import {
   buildSuggestedTaskTree,
   collectSuggestedTaskClientKeys,
   normalizeRequestConfirmationTargetHref,
-  type AskUserQuestionsAnswer,
-  type AskUserQuestionsInteraction,
   type IssueThreadInteraction,
   type RequestCheckboxConfirmationInteraction,
   type RequestConfirmationInteraction,
@@ -73,7 +74,11 @@ import {
 } from "@/lib/issue-thread-interactions";
 import { claimReviseDraftWork, clearReviseDraft, getReviseDraft, releaseReviseDraftWork, reviseDraftKey, updateReviseDraft, useReviseDraft } from "@/lib/revise-draft-store";
 import { cn } from "@/lib/utils";
-import { QuestionForm } from "./QuestionForm";
+import { questionResponseForInteraction, questionSetForInteraction } from "@/lib/question-card";
+import { QuestionAnswerValue } from "./QuestionAnswerValue";
+import { hasTextConstraints } from "@/lib/question-card";
+import { interactionQuestionDraftKey, retireQuestionDraft } from "@/lib/question-draft";
+import { InteractionQuestionForm } from "./InteractionQuestionForm";
 import { useCoordinatorWorkspaceEnabled } from "@/hooks/useCoordinatorWorkspaceEnabled";
 import { CoordinatorTaskCommitment } from "@/components/coordinator/CoordinatorTaskCommitment";
 import { CoordinatorInteractionReceipt } from "@/components/coordinator/CoordinatorInteractionReceipt";
@@ -87,6 +92,10 @@ import {
 import { TaskChatPlanPreviewCard } from "./TaskChatPlanPreviewCard";
 import { TaskChatRichInput } from "./TaskChatRichInput";
 import { ANALYTICS_MASK_CLASS } from "@/lib/analytics/privacy";
+import {
+  SuggestedTaskDetailDialog,
+  findSuggestedTaskTreeNode,
+} from "@/components/SuggestedTaskDetailDialog";
 
 const TAKEOVER_TEXTAREA_CLASS =
   "min-h-16 resize-y border-0 bg-muted/35 text-sm shadow-none focus-visible:ring-0 focus-visible:ring-offset-0";
@@ -132,6 +141,11 @@ const KIND_COPY = {
     label: "Review",
     icon: MessageSquareQuote,
   },
+  request_decision_view: {
+    fallbackTitle: "Interactive review",
+    label: "Interactive review",
+    icon: Layers,
+  },
   connection_intent: {
     fallbackTitle: "Connect service",
     label: "Connection",
@@ -139,6 +153,11 @@ const KIND_COPY = {
   },
   suggest_routine: {
     fallbackTitle: "Routine offer",
+    label: "Routine",
+    icon: Repeat,
+  },
+  recommend_routine_template: {
+    fallbackTitle: "Routine recommendation",
     label: "Routine",
     icon: Repeat,
   },
@@ -204,12 +223,16 @@ function InteractionShell({
   presentation: "timeline" | "takeover";
   children: ReactNode;
 }) {
+  const mobile = useTaskChatComposerTakeoverActions()?.mobile;
   const kind = KIND_COPY[interaction.kind];
   const Icon = kind.icon;
   const title = (
     <div className="flex min-w-0 items-center gap-2">
-      <Icon aria-hidden className="h-4 w-4 shrink-0 text-muted-foreground" />
-      <strong className="min-w-0 truncate text-sm font-medium text-foreground">
+      <Icon
+        aria-hidden
+        className={cn("h-4 w-4 shrink-0 text-muted-foreground", interaction.kind === "ask_user_questions" && "tc-question-icon")}
+      />
+      <strong className={cn("min-w-0 text-sm font-medium text-foreground", mobile ? "line-clamp-2 break-words" : "truncate")}>
         {interaction.title ?? kind.fallbackTitle}
       </strong>
       {interaction.kind === "request_confirmation" &&
@@ -340,9 +363,25 @@ function CompactTarget({
     | RequestCheckboxConfirmationInteraction
     | RequestItemVerdictsInteraction;
 }) {
+  const mobile = useTaskChatComposerTakeoverActions()?.mobile;
   const target = interaction.payload.target;
   const label = targetLabel(interaction);
   if (!target || !label) return null;
+  if (mobile && target.type === "issue_document") {
+    return (
+      <a
+        href={decisionReceiptHref({ issueHref: "", interactionId: interaction.id, target })}
+        className="mt-1 flex min-h-11 items-center gap-2 rounded-lg border border-border px-3 py-2 text-foreground hover:bg-muted"
+      >
+        <FileText aria-hidden className="size-4 shrink-0 text-muted-foreground" />
+        <span className="min-w-0 flex-1 break-words text-sm font-medium">{target.label ?? target.key}</span>
+        {target.revisionNumber != null && (
+          <span className="font-mono text-xs text-muted-foreground">v{target.revisionNumber}</span>
+        )}
+        <ChevronRight aria-hidden className="size-4 shrink-0 text-muted-foreground" />
+      </a>
+    );
+  }
   const href = target.type === "issue_attachment"
     ? `/api/attachments/${encodeURIComponent(target.attachmentId)}/content`
     : target.href ? normalizeRequestConfirmationTargetHref(target.href)
@@ -485,9 +524,6 @@ function ReceiptDisclosure({
               question.options?.find((option) => option.id === optionId)
                 ?.label ?? optionId,
           );
-          const values = [...selected, answer?.text, answer?.customText].filter(
-            (value): value is string => Boolean(value),
-          );
           return (
             <div key={question.id}>
               {question.header ? (
@@ -501,10 +537,10 @@ function ReceiptDisclosure({
                   {question.helpText}
                 </p>
               ) : null}
-              <p className="mt-1 text-sm font-medium text-foreground">
-                {translateInstant("Answer:")}{" "}
-                {values.length > 0 ? values.join(", ") : "No answer"}
-              </p>
+              <div className="mt-1 text-sm text-foreground">
+                <span className="font-medium">{translateInstant("Answer:")} </span>
+                <QuestionAnswerValue choices={selected} written={answer?.text ?? answer?.customText} plain={hasTextConstraints(question)} />
+              </div>
             </div>
           );
         })}
@@ -538,6 +574,17 @@ function ReceiptDisclosure({
               {interaction.payload.detailsMarkdown}
             </MarkdownBody>
           </div>
+        ) : null}
+      </div>
+    );
+  } else if (interaction.kind === "request_decision_view") {
+    request = (
+      <div>
+        <p className="text-sm text-foreground">{interaction.payload.prompt}</p>
+        {interaction.result?.summary ? (
+          <p className="mt-1 text-sm font-medium text-foreground">
+            {interaction.result.summary}
+          </p>
         ) : null}
       </div>
     );
@@ -617,6 +664,12 @@ function ReceiptDisclosure({
         Repeat {interaction.payload.title}: {interaction.payload.cadenceLabel}.
       </p>
     );
+  } else if (interaction.kind === "recommend_routine_template") {
+    request = (
+      <p className="text-sm text-foreground">
+        {interaction.payload.recommendedTitle}: {interaction.payload.cadenceLabel}.
+      </p>
+    );
   } else if (interaction.kind === "propose_responsibility_bar") {
     request = (
       <p className="text-sm text-foreground">
@@ -669,8 +722,8 @@ function ReceiptDisclosure({
                 {interaction.payload.toolAction.previewMarkdown}
               </MarkdownBody>
             </div>
-            <pre className={cn("mt-2 max-h-40 overflow-auto whitespace-pre-wrap break-words font-mono text-xs", ANALYTICS_MASK_CLASS)}>
-              {interaction.payload.toolAction.argumentsSummaryJson}
+            <pre className={cn("mt-2 max-h-72 overflow-auto overscroll-y-contain whitespace-pre-wrap break-words font-mono text-xs", ANALYTICS_MASK_CLASS)}>
+              {formatBoundedJsonText(interaction.payload.toolAction.argumentsSummaryJson)}
             </pre>
             <ToolActionAuditHashCopy
               hash={interaction.payload.toolAction.argumentsHash}
@@ -782,151 +835,6 @@ function ReceiptDisclosure({
       </summary>
       {detail}
     </details>
-  );
-}
-
-function questionSetForInteraction(
-  interaction: AskUserQuestionsInteraction,
-): PaperclipQuestionSet {
-  if (interaction.payload.questionSet) return interaction.payload.questionSet;
-  return {
-    schema: "paperclip.question_set.v1",
-    ...(interaction.title ? { title: interaction.title } : {}),
-    ...(interaction.payload.submitLabel
-      ? { submitLabel: interaction.payload.submitLabel }
-      : {}),
-    questions: interaction.payload.questions.map((question) => {
-      const freeText = question.options.find(
-        (option) => option.freeText === true,
-      );
-      return {
-        id: question.id,
-        prompt: question.prompt,
-        ...(question.helpText ? { helpText: question.helpText } : {}),
-        required: question.required === true,
-        answerMode:
-          question.selectionMode === "multi"
-            ? ("multi_select" as const)
-            : ("single_select" as const),
-        options: question.options
-          .filter((option) => option.freeText !== true)
-          .map((option) => ({
-            id: option.id,
-            label: option.label,
-            ...(option.description ? { description: option.description } : {}),
-          })),
-        ...(freeText
-          ? {
-              customAnswer: {
-                enabled: true as const,
-                label: freeText.label,
-                ...(freeText.description
-                  ? { placeholder: freeText.description }
-                  : {}),
-              },
-            }
-          : {}),
-      };
-    }),
-  };
-}
-
-function questionResponseForInteraction(
-  interaction: AskUserQuestionsInteraction,
-  questionSet: PaperclipQuestionSet,
-): PaperclipQuestionResponse | null {
-  if (!interaction.result?.answers) return null;
-  return {
-    schema: "paperclip.question_response.v1",
-    answers: Object.fromEntries(
-      interaction.result.answers.map((answer) => {
-        const question = questionSet.questions.find(
-          (candidate) => candidate.id === answer.questionId,
-        );
-        return [
-          answer.questionId,
-          question?.answerMode === "text"
-            ? { ...(answer.otherText ? { text: answer.otherText } : {}) }
-            : {
-                selectedOptionIds: answer.optionIds,
-                ...(answer.otherText ? { customText: answer.otherText } : {}),
-              },
-        ];
-      }),
-    ),
-  };
-}
-
-function AskUserQuestionsCard({
-  interaction,
-  onSubmitInteractionAnswers,
-  onCancelInteraction,
-  errorMessage,
-  draftKey,
-  onUploadImage,
-  mentions,
-}: {
-  interaction: AskUserQuestionsInteraction;
-  onSubmitInteractionAnswers?: SharedInteractionProps["onSubmitInteractionAnswers"];
-  onCancelInteraction?: SharedInteractionProps["onCancelInteraction"];
-  errorMessage: (error: unknown) => string;
-  draftKey?: string;
-  onUploadImage?: SharedInteractionProps["onUploadImage"];
-  mentions?: MentionOption[];
-}) {
-  const questionSet = questionSetForInteraction(interaction);
-  const initialResponse = questionResponseForInteraction(
-    interaction,
-    questionSet,
-  );
-  return (
-    <QuestionForm
-      id={interaction.id}
-      questionSet={questionSet}
-      initialResponse={initialResponse}
-      implicitCustomAnswer={interaction.payload.questionSet === undefined}
-      draftKey={draftKey}
-      disabled={!onSubmitInteractionAnswers}
-      imageUploadHandler={onUploadImage}
-      mentions={mentions}
-      onSubmit={async (response) => {
-        const answers: AskUserQuestionsAnswer[] = questionSet.questions.map(
-          (question) => {
-            const answer = response.answers[question.id];
-            const otherText =
-              question.answerMode === "text"
-                ? interaction.payload.questionSet
-                  ? answer?.text
-                  : answer?.text?.trim()
-                : answer?.customText?.trim();
-            return {
-              questionId: question.id,
-              optionIds:
-                question.answerMode === "text"
-                  ? []
-                  : (answer?.selectedOptionIds ?? []),
-              ...(otherText ? { otherText } : {}),
-            };
-          },
-        );
-        try {
-          await onSubmitInteractionAnswers?.(interaction, answers);
-        } catch (error) {
-          throw new Error(errorMessage(error));
-        }
-      }}
-      onCancel={
-        onCancelInteraction
-          ? async () => {
-              try {
-                await onCancelInteraction(interaction);
-              } catch (error) {
-                throw new Error(errorMessage(error));
-              }
-            }
-          : undefined
-      }
-    />
   );
 }
 
@@ -1063,8 +971,8 @@ function ConfirmationCard({
             <summary className="cursor-pointer text-xs font-medium text-muted-foreground">
               Arguments
             </summary>
-            <pre className={cn("mt-2 max-h-40 overflow-auto whitespace-pre-wrap break-words font-mono text-xs text-foreground", ANALYTICS_MASK_CLASS)}>
-              {interaction.payload.toolAction.argumentsSummaryJson}
+            <pre className={cn("mt-2 max-h-72 overflow-auto overscroll-y-contain whitespace-pre-wrap break-words font-mono text-xs text-foreground", ANALYTICS_MASK_CLASS)}>
+              {formatBoundedJsonText(interaction.payload.toolAction.argumentsSummaryJson)}
             </pre>
             <ToolActionAuditHashCopy
               hash={interaction.payload.toolAction.argumentsHash}
@@ -1476,10 +1384,12 @@ function SuggestedTaskRow({
   node,
   selected,
   onToggle,
+  onInspect,
 }: {
   node: SuggestedTaskTreeNode;
   selected: Set<string>;
   onToggle: (node: SuggestedTaskTreeNode) => void;
+  onInspect: (node: SuggestedTaskTreeNode) => void;
 }) {
   useTranslation();
   if (node.task.hiddenInPreview) return null;
@@ -1492,13 +1402,18 @@ function SuggestedTaskRow({
   ).length;
   return (
     <li>
-      <label className="flex cursor-pointer items-start gap-2 rounded-sm px-2 py-1.5 hover:bg-muted/50">
+      <div className="flex items-start gap-2 rounded-sm px-2 py-1.5 hover:bg-muted/50">
         <Checkbox
           checked={selected.has(node.task.clientKey)}
           onCheckedChange={() => onToggle(node)}
+          aria-label={`Include ${node.task.title}`}
           className="mt-0.5"
         />
-        <span className="min-w-0 flex-1">
+        <button
+          type="button"
+          onClick={() => onInspect(node)}
+          className="min-w-0 flex-1 cursor-pointer rounded-xs text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        >
           <span className="block text-sm leading-5 text-foreground">
             {node.task.title}
           </span>
@@ -1507,8 +1422,8 @@ function SuggestedTaskRow({
               + {hiddenCount} {translateInstant("hidden follow-up")}
             </span>
           ) : null}
-        </span>
-      </label>
+        </button>
+      </div>
       {node.children.length > 0 ? (
         <ul className="ml-4 border-l border-border/80 pl-2">
           {node.children.map((child) => (
@@ -1517,6 +1432,7 @@ function SuggestedTaskRow({
               node={child}
               selected={selected}
               onToggle={onToggle}
+              onInspect={onInspect}
             />
           ))}
         </ul>
@@ -1527,6 +1443,10 @@ function SuggestedTaskRow({
 
 function SuggestedTasksCard({
   interaction,
+  agentMap,
+  currentUserId,
+  userLabelMap,
+  externalReferences,
   onAcceptInteraction,
   onRejectInteraction,
   errorMessage,
@@ -1534,6 +1454,10 @@ function SuggestedTasksCard({
   coordinator = false,
 }: {
   interaction: SuggestTasksInteraction;
+  agentMap?: SharedInteractionProps["agentMap"];
+  currentUserId?: SharedInteractionProps["currentUserId"];
+  userLabelMap?: SharedInteractionProps["userLabelMap"];
+  externalReferences?: SharedInteractionProps["externalReferences"];
   onAcceptInteraction?: SharedInteractionProps["onAcceptInteraction"];
   onRejectInteraction?: SharedInteractionProps["onRejectInteraction"];
   errorMessage: (error: unknown) => string;
@@ -1550,6 +1474,16 @@ function SuggestedTasksCard({
       new Map(interaction.payload.tasks.map((task) => [task.clientKey, task])),
     [interaction.payload.tasks],
   );
+  const [inspectedClientKey, setInspectedClientKey] = useState<string | null>(
+    null,
+  );
+  const inspectedNode = useMemo(
+    () => findSuggestedTaskTreeNode(roots, inspectedClientKey),
+    [roots, inspectedClientKey],
+  );
+  const inspectedParentTitle = inspectedNode?.task.parentClientKey
+    ? (taskByKey.get(inspectedNode.task.parentClientKey)?.title ?? null)
+    : null;
   const restored = draftKey
     ? loadStructuredDraft<{ selected: string[]; reason: string }>(draftKey, {
         selected: interaction.payload.tasks.map((task) => task.clientKey),
@@ -1663,9 +1597,27 @@ function SuggestedTasksCard({
             node={node}
             selected={selected}
             onToggle={toggle}
+            onInspect={(target) => setInspectedClientKey(target.task.clientKey)}
           />
         ))}
       </ul>
+      <SuggestedTaskDetailDialog
+        node={inspectedNode}
+        parentTitle={inspectedParentTitle}
+        onOpenChange={(open) => {
+          if (!open) setInspectedClientKey(null);
+        }}
+        onInspectNode={(target) => setInspectedClientKey(target.task.clientKey)}
+        selected={
+          inspectedNode ? selected.has(inspectedNode.task.clientKey) : false
+        }
+        onToggleSelection={(target) => toggle(target)}
+        selectionDisabled={working !== null}
+        agentMap={agentMap}
+        currentUserId={currentUserId}
+        userLabelMap={userLabelMap}
+        externalReferences={externalReferences}
+      />
       {rejecting ? (
         <div className="mt-3 space-y-1.5">
           <label
@@ -2036,8 +1988,8 @@ function ItemVerdictsCard({
                 "min-w-24 justify-center capitalize",
                 verdict === "approve" &&
                   (draft?.verdict === verdict
-                    ? "border-emerald-500/60 bg-emerald-500/15 text-emerald-700 hover:bg-emerald-500/20 dark:text-emerald-300"
-                    : "border-emerald-500/35 text-emerald-700 hover:bg-emerald-500/10 dark:text-emerald-300"),
+                    ? uiStyle("border-emerald-500/60 bg-emerald-500/15 text-emerald-700 hover:bg-emerald-500/20 dark:text-emerald-300", "border-success/30 bg-success-surface text-success hover:bg-success/15")
+                    : uiStyle("border-emerald-500/35 text-emerald-700 hover:bg-emerald-500/10 dark:text-emerald-300", "border-success/30 text-success hover:bg-success/15")),
                 verdict === "reject" &&
                   (draft?.verdict === verdict
                     ? "border-destructive/60 bg-destructive/15 text-destructive hover:bg-destructive/20"
@@ -2122,6 +2074,10 @@ export function TaskChatCompactInteractionCard({
   onSubmitInteractionAnswers,
   onCancelInteraction,
   onSubmitInteractionVerdicts,
+  onSubmitInteractionDecision,
+  onAcceptRoutineTemplateOffer,
+  onDeclineRoutineTemplateOffer,
+  onUndoDeclineRoutineTemplateOffer,
   onUploadImage,
   externalReferences,
   presentation = "timeline",
@@ -2129,6 +2085,10 @@ export function TaskChatCompactInteractionCard({
   mentions,
 }: TaskChatCompactInteractionCardProps) {
   const { enabled: coordinatorEnabled } = useCoordinatorWorkspaceEnabled();
+  const questionKey = interaction.kind === "ask_user_questions" ? interactionQuestionDraftKey(interaction, currentUserId) : undefined;
+  useEffect(() => {
+    if (interaction.status !== "pending") retireQuestionDraft(questionKey);
+  }, [questionKey, interaction.status]);
   const creatorLabel = interaction.createdByAgentId
     ? agentMap?.get(interaction.createdByAgentId)?.name
     : interaction.createdByUserId
@@ -2163,56 +2123,50 @@ export function TaskChatCompactInteractionCard({
     interaction.payload.target.key === "plan";
 
   if (coordinatorEnabled && interaction.kind === "suggest_tasks") {
-    return (
-      <CoordinatorTaskCommitment interaction={interaction}>
-        {interaction.status === "pending" ? (
-          <div className="p-4 space-y-3">
-            <h3 className="text-sm font-medium text-foreground">
-              Suggested Task
-            </h3>
-            {audienceLabel ? (
-              <p className="text-xs text-muted-foreground">{audienceLabel}</p>
-            ) : null}
-            <SuggestedTasksCard
-              interaction={interaction}
-              onAcceptInteraction={onAcceptInteraction}
-              onRejectInteraction={onRejectInteraction}
-              errorMessage={errorMessage}
-              draftKey={draftKey}
-              coordinator
-            />
-          </div>
-        ) : (
-          <div className="p-4">
-            <ReceiptDisclosure
-              interaction={interaction}
-              externalReferences={externalReferences}
-              compact
-            />
-          </div>
-        )}
-      </CoordinatorTaskCommitment>
-    );
+    return <CoordinatorTaskCommitment interaction={interaction}>
+      {interaction.status === "pending" ? <div className="p-4 space-y-3">
+        <h3 className="text-sm font-medium text-foreground">Suggested Task</h3>
+        {audienceLabel ? <p className="text-xs text-muted-foreground">{audienceLabel}</p> : null}
+        <SuggestedTasksCard interaction={interaction} agentMap={agentMap} currentUserId={currentUserId}
+          userLabelMap={userLabelMap} externalReferences={externalReferences}
+          onAcceptInteraction={onAcceptInteraction} onRejectInteraction={onRejectInteraction}
+          errorMessage={errorMessage} draftKey={draftKey} coordinator />
+      </div> : <div className="p-4"><ReceiptDisclosure interaction={interaction} externalReferences={externalReferences} compact /></div>}
+    </CoordinatorTaskCommitment>;
   }
 
-  if (
-    coordinatorEnabled &&
-    presentation === "timeline" &&
-    ["accepted", "answered", "rejected"].includes(interaction.status) &&
-    interaction.kind !== "connection_intent" &&
-    interaction.kind !== "request_item_verdicts" &&
-    !(
-      interaction.kind === "request_confirmation" &&
-      (interaction.payload.toolAction ||
-        interaction.payload.secretProposal ||
-        interaction.payload.connectionAuthorization)
-    )
-  ) {
+  if (coordinatorEnabled && presentation === "timeline" && ["accepted", "answered", "rejected"].includes(interaction.status)
+    && interaction.kind !== "connection_intent"
+    && interaction.kind !== "recommend_routine_template"
+    && interaction.kind !== "request_item_verdicts"
+    && interaction.kind !== "request_decision_view"
+    && !(interaction.kind === "request_confirmation" && (interaction.payload.toolAction || interaction.payload.secretProposal || interaction.payload.connectionAuthorization || interaction.payload.projectGitAuthorization))) {
     return <CoordinatorInteractionReceipt interaction={interaction} />;
+  }
+
+  if (interaction.kind === "request_decision_view") {
+    return (
+      <DecisionViewCard
+        interaction={interaction}
+        onSubmitDecision={onSubmitInteractionDecision}
+        onCancelDecision={onCancelInteraction}
+      />
+    );
   }
 
   if (interaction.kind === "suggest_routine") {
     return <RoutineSuggestionCard interaction={interaction} />;
+  }
+
+  if (interaction.kind === "recommend_routine_template") {
+    return (
+      <ConnectedRoutineTemplateOfferCard
+        interaction={interaction}
+        onAcceptRoutineTemplateOffer={onAcceptRoutineTemplateOffer}
+        onDeclineRoutineTemplateOffer={onDeclineRoutineTemplateOffer}
+        onUndoDeclineRoutineTemplateOffer={onUndoDeclineRoutineTemplateOffer}
+      />
+    );
   }
 
   if (interaction.kind === "propose_responsibility_bar") {
@@ -2272,17 +2226,22 @@ export function TaskChatCompactInteractionCard({
           externalReferences={externalReferences}
         />
       ) : interaction.kind === "ask_user_questions" ? (
-        <AskUserQuestionsCard
+        <InteractionQuestionForm
+          draftView="task"
           interaction={interaction}
           onSubmitInteractionAnswers={onSubmitInteractionAnswers}
           onCancelInteraction={
             presentation === "timeline" ? onCancelInteraction : undefined
           }
           errorMessage={errorMessage}
-          draftKey={draftKey}
+          draftKey={questionKey}
           onUploadImage={onUploadImage}
           mentions={mentions}
         />
+      ) : interaction.kind === "request_confirmation" && interaction.payload.projectGitAuthorization ? (
+        <ProjectGitAuthorizationRequestCard interaction={interaction} externalReferences={externalReferences}
+          onAccept={onAcceptInteraction ? grantId => onAcceptInteraction(interaction, undefined, [grantId]) : undefined}
+          onReject={onRejectInteraction ? () => onRejectInteraction(interaction) : undefined} />
       ) : interaction.kind === "request_confirmation" ? (
         <ConfirmationCard
           interaction={interaction}
@@ -2308,6 +2267,10 @@ export function TaskChatCompactInteractionCard({
       ) : interaction.kind === "suggest_tasks" ? (
         <SuggestedTasksCard
           interaction={interaction}
+          agentMap={agentMap}
+          currentUserId={currentUserId}
+          userLabelMap={userLabelMap}
+          externalReferences={externalReferences}
           onAcceptInteraction={onAcceptInteraction}
           onRejectInteraction={onRejectInteraction}
           errorMessage={errorMessage}

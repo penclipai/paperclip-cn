@@ -1,3 +1,4 @@
+import { uiStyle } from "@/lib/ui-refresh";
 import { FilterX, RotateCcw } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import type { CompanySearchZeroResults } from "@penclipai/shared";
@@ -71,9 +72,8 @@ export function ZeroResultsRecovery({
                   {describeLoosenSuggestion(suggestion.filter, suggestion.values, lookups)}
                 </span>
               </span>
-              <span className="shrink-0 tabular-nums text-emerald-600 dark:text-emerald-400">
-                +{suggestion.additionalCount}{" "}
-                {t(suggestion.additionalCount === 1 ? "searchFilters.result.one" : "searchFilters.result.other")}
+              <span className={uiStyle("shrink-0 tabular-nums text-emerald-600 dark:text-emerald-400", "shrink-0 tabular-nums text-success")}>
+                +{suggestion.additionalCount} {suggestion.additionalCount === 1 ? "result" : "results"}
               </span>
             </button>
           ))}

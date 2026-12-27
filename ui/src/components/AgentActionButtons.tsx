@@ -46,12 +46,20 @@ import {
   duplicateAgentName,
   type DuplicateInstructionsBundle,
 } from "../lib/duplicate-agent-payload";
-import type {
-  Agent,
-  AgentInstructionsBundle,
-  AgentInstructionsFileSummary,
-  HeartbeatRun,
+import {
+  agentHarnessType,
+  type Agent,
+  type AgentInstructionsBundle,
+  type AgentInstructionsFileSummary,
+  type HeartbeatRun,
 } from "@penclipai/shared";
+
+const MODAL_AUTH_HARNESSES = new Set([
+  "claude_local",
+  "codex_local",
+  "grok_local",
+  "antigravity_runtime",
+]);
 
 export function RunButton({
   onClick,
@@ -237,6 +245,7 @@ export function AgentActionButtons({
   const { pushToast } = useToastActions();
   const [moreOpen, setMoreOpen] = useState(false);
   const [pauseConfirmOpen, setPauseConfirmOpen] = useState(false);
+  const [terminateConfirmOpen, setTerminateConfirmOpen] = useState(false);
   const pendingNavigationChangesRef = useRef(hasPendingNavigationChanges);
   const beforeNavigateRef = useRef(onBeforeNavigate);
   const agentActionStartedDirtyRef = useRef(false);
@@ -325,7 +334,7 @@ export function AgentActionButtons({
       try {
         return await agentsApi.create(resolvedCompanyId, payload);
       } catch (error) {
-        if (error instanceof ApiError && error.status === 409 && error.message.includes("requires board approval")) {
+        if (error instanceof ApiError && error.status === 409 && /requires (?:board )?approval/i.test(error.message)) {
           const hire = await agentsApi.hire(resolvedCompanyId, payload);
           return hire.agent;
         }
@@ -384,6 +393,12 @@ export function AgentActionButtons({
 
   const finishSetup = () => {
     if (!confirmNavigationStart(agentActionStartedDirtyRef)) return;
+    const harness = agentHarnessType(agent.adapterType, agent.adapterConfig);
+    const pendingAdapter = agent.metadata?.setupAdapterPending === true;
+    if (!pendingAdapter && !MODAL_AUTH_HARNESSES.has(harness)) {
+      navigate(`/agents/${canonicalAgentRef}/runtime`);
+      return;
+    }
     navigate(`/agents/new?${new URLSearchParams({
       name: agent.name, adapterType: agent.adapterType, setupAgentId: agent.id,
       runnerProvider: String(agent.adapterConfig.provider === "acpx" ? agent.adapterConfig.acpxAgent : agent.adapterConfig.provider ?? "codex"),
@@ -404,6 +419,30 @@ export function AgentActionButtons({
           <AlertDialogCancel>{t("Cancel", { defaultValue: "Cancel" })}</AlertDialogCancel>
           <AlertDialogAction onClick={() => agentAction.mutate("pause")}>
             {t("agentAction.pauseAnyway", { defaultValue: "Pause anyway" })}
+          </AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
+  ) : null;
+  const terminateDialog = !hideTerminate ? (
+    <AlertDialog open={terminateConfirmOpen} onOpenChange={setTerminateConfirmOpen}>
+      <AlertDialogContent>
+        <AlertDialogHeader>
+          <AlertDialogTitle>Terminate {agent.name}?</AlertDialogTitle>
+          <AlertDialogDescription>
+            This terminates the agent and removes it from active agent lists. It also revokes the agent&apos;s API keys. Run history and configuration are kept, but the board has no restore action.
+          </AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel>Cancel</AlertDialogCancel>
+          <AlertDialogAction
+            className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+            onClick={() => {
+              if (onTerminateSuccess && !confirmNavigationStart(agentActionStartedDirtyRef)) return;
+              agentAction.mutate("terminate");
+            }}
+          >
+            Terminate agent
           </AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>
@@ -522,10 +561,7 @@ export function AgentActionButtons({
                 <button
                   type="button"
                   className={cn(item, "text-destructive")}
-                  onClick={select(() => {
-                    if (onTerminateSuccess && !confirmNavigationStart(agentActionStartedDirtyRef)) return;
-                    agentAction.mutate("terminate");
-                  })}
+                  onClick={select(() => setTerminateConfirmOpen(true))}
                 >
                   <Trash2 className={cn(icon, "text-destructive")} />
                   {t("Terminate", { defaultValue: "Terminate" })}
@@ -556,6 +592,7 @@ export function AgentActionButtons({
           </Button>
         )}
         {pauseDialog}
+        {terminateDialog}
       </div>
     );
   }
@@ -581,15 +618,7 @@ export function AgentActionButtons({
         <span className="hidden sm:inline">{assignLabel}</span>
       </Button>
       {needsSetup ? (
-        <Button variant="outline" size={size} disabled={disabled} onClick={() => {
-          if (!confirmNavigationStart(agentActionStartedDirtyRef)) return;
-          navigate(`/agents/new?${new URLSearchParams({
-            name: agent.name, adapterType: agent.adapterType, setupAgentId: agent.id,
-            runnerProvider: String(agent.adapterConfig.provider === "acpx" ? agent.adapterConfig.acpxAgent : agent.adapterConfig.provider ?? "codex"),
-            ...(agent.adapterType === "paperclip_runner" ? { runner: "paperclip" } : ["codex_local", "claude_local", "opencode_local", "pi_local"].includes(agent.adapterType) ? { runner: "legacy" } : {}),
-            ...pendingAgentSetupChoice(agent),
-          })}`);
-        }}>
+        <Button variant="outline" size={size} disabled={disabled} onClick={finishSetup}>
           {t("Finish setup", { defaultValue: "Finish setup" })}
         </Button>
       ) : showRun && <RunButton
@@ -633,6 +662,7 @@ export function AgentActionButtons({
           </AlertDialogContent>
         </AlertDialog>
       )}
+      {terminateDialog}
       {showStatus && (
         <span className="hidden sm:inline">
           <AgentStatusBadge status={agent.status} />
@@ -682,8 +712,7 @@ export function AgentActionButtons({
               className="flex items-center gap-2 w-full px-2 py-1.5 text-xs rounded hover:bg-accent/50 text-destructive"
               onClick={() => {
                 setMoreOpen(false);
-                if (onTerminateSuccess && !confirmNavigationStart(agentActionStartedDirtyRef)) return;
-                agentAction.mutate("terminate");
+                setTerminateConfirmOpen(true);
               }}
             >
               <Trash2 className="h-3 w-3" />

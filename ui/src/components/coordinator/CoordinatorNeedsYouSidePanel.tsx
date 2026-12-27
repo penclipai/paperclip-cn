@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
+import { uiRefresh } from "@/lib/ui-refresh";
 import { FileText, Plus } from "lucide-react";
 import type { AttentionItem } from "@penclipai/shared";
 import { translateInstant } from "@/i18n";
@@ -96,9 +97,8 @@ export function CoordinatorNeedsYouSidePanel({ tabs, activeTabId, items, reviewa
     const item = byId.get(entry.id);
     if (item) onOpenItem(item);
   };
-  const emptyMsg = t("decisions.sidePanel.nothingElseWaiting", { defaultValue: "Nothing else is waiting on you." });
-  const launcher = <SidePanelLauncher sections={sections} onSelect={select} presentation="popover" open={launcherOpen} onOpenChange={setLauncherOpen}
-    emptyMessage={emptyMsg}
+  const launcher = <SidePanelLauncher streamlined={uiRefresh} sections={sections} onSelect={select} presentation="popover" open={launcherOpen} onOpenChange={setLauncherOpen}
+    emptyMessage="Nothing else is waiting on you."
     trigger={<Button type="button" variant="ghost" size="icon-sm" className="h-(--side-panel-tab-height) w-(--side-panel-tab-height) shrink-0 rounded-md text-muted-foreground hover:text-foreground focus-visible:text-foreground" aria-label={t("Open a new tab")}><Plus aria-hidden /></Button>} />;
   const header = <SidePanelTabs tabs={visualTabs} activeTabId={activeTabId} onActiveTabChange={onSelectTab} onCloseTab={onCloseTab}
     onReorderTabs={onReorderTabs} addControl={launcher} appearance="streamlined-task" />;
@@ -106,7 +106,7 @@ export function CoordinatorNeedsYouSidePanel({ tabs, activeTabId, items, reviewa
   const item = active ? byId.get(active.payload.itemId) ?? null : null;
   return <div className="flex min-h-full flex-col" data-coordinator-side-panel>
     {slot ? createPortal(header, slot) : header}
-    {!active ? <SidePanelLauncher sections={sections} onSelect={select} emptyMessage={emptyMsg} />
+    {!active ? <SidePanelLauncher streamlined={uiRefresh} sections={sections} onSelect={select} emptyMessage="Nothing else is waiting on you." />
       : item ? renderReview(item, active)
       : <p className="text-sm text-muted-foreground">{t("decisions.sidePanel.noLongerWaiting", { defaultValue: "This is no longer waiting on you." })}</p>}
   </div>;
