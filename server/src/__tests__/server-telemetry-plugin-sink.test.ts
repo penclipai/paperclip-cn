@@ -120,6 +120,7 @@ describe("server telemetry plugin sink", () => {
     const body = String((fetchMock.mock.calls[0]![1] as RequestInit).body);
     const parsed = JSON.parse(body);
     const state = readState();
+    const hashedAgentId = createHash("sha256").update(state.salt + "agent-1").digest("hex").slice(0, 16);
     const hashedTaskId = createHash("sha256").update(state.salt + "task-raw-id").digest("hex").slice(0, 16);
     expect(body).toBe(
       JSON.stringify({
@@ -132,7 +133,7 @@ describe("server telemetry plugin sink", () => {
           {
             name: "agent.task_run",
             occurredAt: parsed.events[1].occurredAt,
-            dimensions: { agent_id: "agent-1", state: "succeeded", task_id: hashedTaskId },
+            dimensions: { agent_id: hashedAgentId, state: "succeeded", task_id: hashedTaskId },
           },
         ],
         batchId: parsed.batchId,

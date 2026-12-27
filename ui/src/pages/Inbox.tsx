@@ -1,4 +1,5 @@
 import { uiStyle } from "@/lib/ui-refresh";
+import { translateInstant } from "@/i18n";
 import { errorCodes, isTransientError } from "@/api/errors";
 import { useQueryView } from "@/components/QueryView";
 import { useAccountBoundMutation } from "@/hooks/useAccountBoundMutation";
@@ -2058,8 +2059,8 @@ function StreamlinedInbox({
     },
     onError: (error) => {
       pushToast({
-        title: "Run retry failed",
-        body: error instanceof Error ? error.message : "Unable to retry run",
+        title: translateInstant("Run retry failed"),
+        body: error instanceof Error ? error.message : translateInstant("Unable to retry run"),
         tone: "error",
       });
     },

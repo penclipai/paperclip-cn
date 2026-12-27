@@ -122,27 +122,27 @@ describe("BreadcrumbContext", () => {
         [{ label: "Issues" }, { label: "First task prompt", identifier: "PAP-1204" }],
         "Anachronist Wiki",
       ),
-    ).toBe("PAP-1204 — First task prompt • Issues • Anachronist Wiki • Paperclip");
+    ).toBe("PAP-1204 — First task prompt • Issues • Anachronist Wiki • Paperclip CN");
     expect(buildDocumentTitle([{ label: "First task prompt", identifier: "  PAP-1204  " }])).toBe(
-      "PAP-1204 — First task prompt • Paperclip",
+      "PAP-1204 — First task prompt • Paperclip CN",
     );
   });
 
   it("keeps titles unchanged when identifiers are missing or blank", () => {
     expect(buildDocumentTitle([{ label: "First task prompt" }], "Anachronist Wiki")).toBe(
-      "First task prompt • Anachronist Wiki • Paperclip",
+      "First task prompt • Anachronist Wiki • Paperclip CN",
     );
     expect(buildDocumentTitle([{ label: "First task prompt", identifier: "   " }])).toBe(
-      "First task prompt • Paperclip",
+      "First task prompt • Paperclip CN",
     );
   });
 
   it("does not repeat an identifier that is already the label", () => {
     expect(buildDocumentTitle([{ label: "PAP-1204", identifier: "PAP-1204" }])).toBe(
-      "PAP-1204 • Paperclip",
+      "PAP-1204 • Paperclip CN",
     );
     expect(buildDocumentTitle([{ label: "PAP-1204", identifier: "  PAP-1204  " }])).toBe(
-      "PAP-1204 • Paperclip",
+      "PAP-1204 • Paperclip CN",
     );
   });
 
@@ -198,22 +198,22 @@ describe("BreadcrumbContext", () => {
         </BreadcrumbProvider>,
       );
     });
-    expect(document.title).toBe("Anachronist Wiki • Paperclip");
+    expect(document.title).toBe("Anachronist Wiki • Paperclip CN");
 
     act(() => {
       updateBreadcrumbs?.([{ label: "First task prompt", identifier: "PAP-1204" }]);
     });
-    expect(document.title).toBe("PAP-1204 — First task prompt • Anachronist Wiki • Paperclip");
+    expect(document.title).toBe("PAP-1204 — First task prompt • Anachronist Wiki • Paperclip CN");
 
     act(() => {
       updateBreadcrumbs?.([{ label: "First task prompt", identifier: "PAP-1205" }]);
     });
-    expect(document.title).toBe("PAP-1205 — First task prompt • Anachronist Wiki • Paperclip");
+    expect(document.title).toBe("PAP-1205 — First task prompt • Anachronist Wiki • Paperclip CN");
 
     act(() => {
       updateBreadcrumbs?.([{ label: "Second task prompt", identifier: "PAP-1206" }]);
     });
-    expect(document.title).toBe("PAP-1206 — Second task prompt • Anachronist Wiki • Paperclip");
+    expect(document.title).toBe("PAP-1206 — Second task prompt • Anachronist Wiki • Paperclip CN");
 
     act(() => {
       root.render(
@@ -222,21 +222,21 @@ describe("BreadcrumbContext", () => {
         </BreadcrumbProvider>,
       );
     });
-    expect(document.title).toBe("PAP-1206 — Second task prompt • Another Company • Paperclip");
+    expect(document.title).toBe("PAP-1206 — Second task prompt • Another Company • Paperclip CN");
 
     act(() => {
       updateBreadcrumbs?.([]);
     });
-    expect(document.title).toBe("Another Company • Paperclip");
+    expect(document.title).toBe("Another Company • Paperclip CN");
   });
 
   it("uses documentTitle overrides in buildDocumentTitle without changing label fallback", () => {
     expect(
       buildDocumentTitle([{ label: "Chat", documentTitle: "Codie • Chat" }], "Paperclip"),
-    ).toBe("Codie • Chat • Paperclip • Paperclip");
+    ).toBe("Codie • Chat • Paperclip • Paperclip CN");
     expect(
       buildDocumentTitle([{ label: "Chat", documentTitle: "   " }], "Paperclip"),
-    ).toBe("Chat • Paperclip • Paperclip");
+    ).toBe("Chat • Paperclip • Paperclip CN");
   });
 
   it("updates document.title when only documentTitle changes", () => {
@@ -261,7 +261,7 @@ describe("BreadcrumbContext", () => {
     act(() => {
       updateBreadcrumbs?.([{ label: "Chat", documentTitle: "Codie • Chat" }]);
     });
-    expect(document.title).toBe("Codie • Chat • Paperclip • Paperclip");
+    expect(document.title).toBe("Codie • Chat • Paperclip • Paperclip CN");
     const countAfterCodie = renderCounts.length;
 
     act(() => {
@@ -272,7 +272,7 @@ describe("BreadcrumbContext", () => {
     act(() => {
       updateBreadcrumbs?.([{ label: "Chat", documentTitle: "Mayer • Chat" }]);
     });
-    expect(document.title).toBe("Mayer • Chat • Paperclip • Paperclip");
+    expect(document.title).toBe("Mayer • Chat • Paperclip • Paperclip CN");
     expect(renderCounts.length).toBe(countAfterCodie + 1);
   });
 });

@@ -78,13 +78,13 @@ describe("buildAdapterCapabilities login projection", () => {
 
 describe("buildAdapterCapabilities needsNoManagedSandbox projection", () => {
   it("projects needsNoManagedSandbox: true for shipped outbound adapters", () => {
-    for (const type of ["hermes_gateway", "openclaw_gateway", "http", "headless"]) {
+    for (const type of ["openclaw_gateway", "http", "headless"]) {
       expect(buildAdapterCapabilities(requireServerAdapter(type)).needsNoManagedSandbox).toBe(true);
     }
   });
 
   it("projects needsNoManagedSandbox: false for shipped host-executing adapters", () => {
-    for (const type of ["claude_local", "codex_local", "hermes_local", "process", "paperclip_runner"]) {
+    for (const type of ["claude_local", "codex_local", "process", "paperclip_runner"]) {
       expect(buildAdapterCapabilities(requireServerAdapter(type)).needsNoManagedSandbox).toBe(false);
     }
   });

@@ -129,7 +129,7 @@ describe("ordered list start preservation (real MDXEditor)", () => {
       const nestedOl = harness.container.querySelector("ul ol");
       expect(nestedOl?.getAttribute("start")).toBe("5");
       expect(harness.editorRef.current?.getMarkdown().trim()).toBe(
-        "* parent\n  5. nested five\n  6. nested six",
+        "* parent\n\n  5. nested five\n  6. nested six",
       );
 
       await act(async () => {

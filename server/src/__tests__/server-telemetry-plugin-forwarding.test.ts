@@ -171,6 +171,10 @@ describe("getTelemetryClient() shared product event plugin forwarding", () => {
     await shutdownTelemetry();
 
     const state = readState();
+    const expectedHashedAgentId = createHash("sha256")
+      .update(state.salt + "agent-1")
+      .digest("hex")
+      .slice(0, 16);
     const expectedHashedRunTaskId = createHash("sha256")
       .update(state.salt + rawRunTaskId)
       .digest("hex")
@@ -197,7 +201,7 @@ describe("getTelemetryClient() shared product event plugin forwarding", () => {
       companyId: COMPANY_ID,
       properties: {
         version: serverVersion,
-        agent_id: "agent-1",
+        agent_id: expectedHashedAgentId,
         state: "succeeded",
         adapter_type: "claude_local",
         agent_role: "engineer",
@@ -215,7 +219,7 @@ describe("getTelemetryClient() shared product event plugin forwarding", () => {
       companyId: COMPANY_ID,
       properties: {
         agent_role: "engineer",
-        agent_id: "agent-1",
+        agent_id: expectedHashedAgentId,
         adapter_type: "claude_local",
         task_id: rawCompletedTaskId,
         company_id: COMPANY_ID,
@@ -417,13 +421,17 @@ describe("getTelemetryClient() shared product event plugin forwarding", () => {
         "company.imported",
         "question_response.delivery",
       ]);
+      const expectedHashedAgentId = createHash("sha256")
+        .update(readState().salt + "agent-1")
+        .digest("hex")
+        .slice(0, 16);
       expect(received[0]).toMatchObject({
         event: "agent.task_run",
         distinctId: "user-plugin-only-1",
         companyId: COMPANY_ID,
         properties: {
           version: serverVersion,
-          agent_id: "agent-1",
+          agent_id: expectedHashedAgentId,
           state: "failed",
           adapter_type: "claude_local",
           agent_role: "engineer",

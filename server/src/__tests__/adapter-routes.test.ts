@@ -802,15 +802,14 @@ describe("adapter routes", () => {
   });
 
   it("projects needsNoManagedSandbox from the active adapter when an outbound external override is paused", async () => {
-    const builtin = findServerAdapter("hermes_gateway");
+    const builtin = findServerAdapter("openclaw_gateway");
     expect(builtin).toBeTruthy();
 
     const externalOverride: ServerAdapterModule = {
-      type: "hermes_gateway",
-      needsNoManagedSandbox: true,
+      type: "openclaw_gateway",
       execute: async () => ({ exitCode: 0, signal: null, timedOut: false }),
       testEnvironment: async () => ({
-        adapterType: "hermes_gateway",
+        adapterType: "openclaw_gateway",
         status: "pass",
         checks: [],
         testedAt: new Date(0).toISOString(),
@@ -823,20 +822,20 @@ describe("adapter routes", () => {
       const app = createApp({ isInstanceAdmin: true });
       const activeRes = await request(app).get("/api/adapters");
       expect(activeRes.status, JSON.stringify(activeRes.body)).toBe(200);
-      const activeHermes = activeRes.body.find((entry: { type: string }) => entry.type === "hermes_gateway");
-      expect(activeHermes?.overridePaused).toBe(false);
-      expect(activeHermes?.capabilities?.needsNoManagedSandbox).toBe(false);
+      const activeGateway = activeRes.body.find((entry: { type: string }) => entry.type === "openclaw_gateway");
+      expect(activeGateway?.overridePaused).toBe(false);
+      expect(activeGateway?.capabilities?.needsNoManagedSandbox).toBe(false);
 
-      setOverridePaused("hermes_gateway", true);
+      setOverridePaused("openclaw_gateway", true);
       const pausedRes = await request(app).get("/api/adapters");
       expect(pausedRes.status, JSON.stringify(pausedRes.body)).toBe(200);
-      const pausedHermes = pausedRes.body.find((entry: { type: string }) => entry.type === "hermes_gateway");
-      expect(pausedHermes?.overridePaused).toBe(true);
-      expect(pausedHermes?.capabilities?.needsNoManagedSandbox).toBe(true);
+      const pausedGateway = pausedRes.body.find((entry: { type: string }) => entry.type === "openclaw_gateway");
+      expect(pausedGateway?.overridePaused).toBe(true);
+      expect(pausedGateway?.capabilities?.needsNoManagedSandbox).toBe(true);
     } finally {
-      setOverridePaused("hermes_gateway", false);
-      unregisterServerAdapter("hermes_gateway");
+      setOverridePaused("openclaw_gateway", false);
+      unregisterServerAdapter("openclaw_gateway");
     }
-    expect(findServerAdapter("hermes_gateway")).toBe(builtin);
+    expect(findServerAdapter("openclaw_gateway")).toBe(builtin);
   });
 });

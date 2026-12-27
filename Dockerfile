@@ -120,7 +120,7 @@ RUN pnpm install --resolution-only --ignore-scripts --no-frozen-lockfile && pnpm
 # install in place, so the full install's node_modules trees go first.
 FROM deps AS prod-deps
 RUN find . -name node_modules -type d -prune -exec rm -rf {} + \
-  && pnpm install --frozen-lockfile --prod --offline --filter '!@paperclipai/ui'
+  && pnpm install --frozen-lockfile --prod --offline --filter '!@penclipai/ui'
 # Each workspace package's own node_modules (its links into the root store and
 # its .bin shims) comes from this install too, so no link in the production
 # image points at a dev-only package that is not there.
@@ -452,7 +452,7 @@ RUN --mount=type=tmpfs,target=/tmp \
     if [ -s /tmp/paperclip-dangling-links ]; then echo "ERROR: dangling links in /app:" >&2; head -n 20 /tmp/paperclip-dangling-links >&2; exit 1; fi \
   ) & \
   links_pid=$!; \
-  node --input-type=module -e 'const { createRequire } = await import("node:module"); const { spawnSync } = await import("node:child_process"); const { resolveBundledPluginRuntimeLoader } = await import("/app/server/dist/services/bundled-plugin-runtime.js"); resolveBundledPluginRuntimeLoader(); const require = createRequire(import.meta.url); const cmd = `${require("/app/package.json").scripts.paperclipai} --version`; const res = spawnSync("sh", ["-c", cmd], { cwd: "/app", stdio: "inherit" }); if (res.error) throw res.error; if (res.status !== 0) process.exit(res.status ?? 1);'; \
+  node --input-type=module -e 'const { createRequire } = await import("node:module"); const { spawnSync } = await import("node:child_process"); const { resolveBundledPluginRuntimeLoader } = await import("/app/server/dist/services/bundled-plugin-runtime.js"); resolveBundledPluginRuntimeLoader(); const require = createRequire(import.meta.url); const cmd = `${require("/app/package.json").scripts.penclip} --version`; const res = spawnSync("sh", ["-c", cmd], { cwd: "/app", stdio: "inherit" }); if (res.error) throw res.error; if (res.status !== 0) process.exit(res.status ?? 1);'; \
   wait "$links_pid"; \
   mkdir -p /out; \
   cp -p /app/packages/paperclip-runner/node_modules/.cache/paperclip-runner-build-inputs.json /out/paperclip-runner-build-inputs.json

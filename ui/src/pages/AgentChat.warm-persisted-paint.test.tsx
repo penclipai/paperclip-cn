@@ -899,7 +899,7 @@ describe("AgentChat warm persisted-cache instant paint and fail-closed security"
     await renderApp(root, client, "/ACME/chats/builder", "Paperclip");
     await flushFrames(4);
 
-    expect(document.title).toBe("Builder • Chat • Paperclip • Paperclip");
+    expect(document.title).toBe("Builder • Chat • Paperclip • Paperclip CN");
   });
 
   it("prefixes the Chat page title with the active agent name while the chat request is pending", async () => {
@@ -925,11 +925,11 @@ describe("AgentChat warm persisted-cache instant paint and fail-closed security"
     await flushFrames(4);
 
     expect(mocks.getChat).toHaveBeenCalled();
-    expect(document.title).toBe("Builder • Chat • Paperclip • Paperclip");
+    expect(document.title).toBe("Builder • Chat • Paperclip • Paperclip CN");
 
     resolveChat(CHAT_ISSUE);
     await flushFrames(4);
 
-    expect(document.title).toBe("Builder • Chat • Paperclip • Paperclip");
+    expect(document.title).toBe("Builder • Chat • Paperclip • Paperclip CN");
   });
 });

@@ -655,10 +655,10 @@ export function Dashboard() {
                 <PauseCircle className={uiStyle("mt-0.5 h-4 w-4 shrink-0 text-red-700 dark:text-red-300", "mt-0.5 h-4 w-4 shrink-0 text-destructive")} />
                 <div>
                   <p className={uiStyle("text-sm font-medium text-red-950 dark:text-red-50", "text-sm font-medium text-destructive")}>
-                    {data.budgets.activeIncidents} active budget incident{data.budgets.activeIncidents === 1 ? "" : "s"}
+                    {translateInstant("dashboard.activeBudgetIncidents", { count: data.budgets.activeIncidents })}
                   </p>
                   <p className={uiStyle("text-xs text-red-900/70 dark:text-red-100/70", "text-xs text-destructive")}>
-                    {data.budgets.pausedAgents} agents paused · {data.budgets.pausedProjects} projects paused · {data.budgets.pendingApprovals} pending budget approvals
+                    {translateInstant("dashboard.budgetSummary", { pausedAgents: data.budgets.pausedAgents, pausedProjects: data.budgets.pausedProjects, pendingApprovals: data.budgets.pendingApprovals })}
                   </p>
                 </div>
               </div>
@@ -714,8 +714,8 @@ export function Dashboard() {
               description={
                 <span>
                   {data.budgets.pendingApprovals > 0
-                    ? `${data.budgets.pendingApprovals} budget overrides awaiting review`
-                    : "Awaiting review"}
+                    ? translateInstant("dashboard.budgetOverridesAwaitingReview", { count: data.budgets.pendingApprovals })
+                    : translateInstant("dashboard.awaitingBoardReview")}
                 </span>
               }
             />

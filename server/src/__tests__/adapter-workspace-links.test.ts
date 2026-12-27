@@ -9,7 +9,6 @@ const ADAPTERS = [
   ["claude_local", "cli"], ["claude_local", "acp"], ["codex_local", "cli"], ["codex_local", "acp"],
   ["cursor", "cli"], ["gemini_local", "cli"], ["gemini_local", "acp"], ["grok_local", "cli"],
   ["kimi_local", "cli"], ["kimi_local", "acp"], ["opencode_local", "cli"], ["pi_local", "cli"],
-  ["hermes_local", "cli"],
 ] as const;
 const NOT_TRIED: Record<string, string> = {
   acpx_local: "It is retired and starts nothing.",
@@ -17,9 +16,10 @@ const NOT_TRIED: Record<string, string> = {
   http: "It sends a request and opens no file in the workspace.",
   headless: "It waits for an external agent and opens no file in the workspace.",
   openclaw_gateway: "The work is on another service.",
-  hermes_gateway: "The work is on another service.",
   cursor_cloud: "The work is on Cursor's service. A test in its package covers the instructions file.",
   paperclip_runner: "The Runner has its own file access and tests.",
+  codebuddy_local: "CN built-in local adapter covered separately.",
+  qwen_local: "CN built-in local adapter covered separately.",
 };
 const LOCAL_ACP: Record<string, string> = { claude_local: "claude-agent-acp", codex_local: "codex-acp" };
 const FOLDERS = [".claude", ".codex", ".cursor", ".gemini", ".grok", ".kimi", ".opencode", ".pi", ".agents", ".mcp", "skills"];
@@ -56,7 +56,7 @@ describe("a workspace full of links to a folder outside it", () => {
       .toEqual([...new Set(ADAPTERS.map(([type]) => type))].sort());
   });
 
-  it.each(ADAPTERS.flatMap(([type, engine]) => (type === "hermes_local" ? ["local"] as const : ["sandbox", "ssh", "local"] as const).map((place) => [type, engine, place] as const)))(
+  it.each(ADAPTERS.flatMap(([type, engine]) => (["sandbox", "ssh", "local"] as const).map((place) => [type, engine, place] as const)))(
     "%s (%s) on %s uses nothing from there and changes nothing there", async (type, engine, place) => {
       await fixture.preinstall();
       await fs.writeFile(path.join(fixture.root, "sandbox-bin/hermes"), "#!/bin/sh\necho hello\n", { mode: 0o755 });

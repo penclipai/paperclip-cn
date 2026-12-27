@@ -72,7 +72,7 @@ describe("managedSandboxFloorActiveForAdapter", () => {
   const flagOff = { getExperimental: async () => ({ enableManagedSandboxOnly: false }) };
   it("keeps host and Computer adapters gated when the managed-sandbox flag is on, and exempts outbound adapters", async () => {
     mockIsCloudManagedInstance.mockReturnValue(false);
-    for (const type of ["http", "openclaw_gateway", "hermes_gateway", "headless"]) {
+    for (const type of ["http", "openclaw_gateway", "headless"]) {
       expect(adapterNeedsNoManagedSandbox(type), type).toBe(true);
       expect(await managedSandboxFloorActiveForAdapter(flagOn, opts(type)), type).toBe(false);
     }
@@ -84,7 +84,7 @@ describe("managedSandboxFloorActiveForAdapter", () => {
   });
   it("requires a managed sandbox on a Cloud managed instance with the flag off only for adapters that start a host process", async () => {
     mockIsCloudManagedInstance.mockReturnValue(true);
-    for (const type of ["http", "openclaw_gateway", "hermes_gateway", "headless", "cursor_cloud"]) {
+    for (const type of ["http", "openclaw_gateway", "headless", "cursor_cloud"]) {
       expect(await managedSandboxFloorActiveForAdapter(flagOff, opts(type)), type).toBe(false);
     }
     for (const type of ["process", "claude_local", "codex_local", "acpx_local"]) {

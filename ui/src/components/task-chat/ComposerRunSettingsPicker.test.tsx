@@ -180,7 +180,7 @@ describe("ComposerRunSettingsPicker assignee harness labels", () => {
         name: "Hermes GW",
         adapterType: "hermes_gateway",
         adapterConfig: {},
-        expectedLabel: "Hermes Gateway",
+        expectedLabel: "Hermes (gateway)",
       },
       {
         id: "openclaw-gw",

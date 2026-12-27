@@ -79,6 +79,11 @@
     "zh-CN": "无法发布评论",
     "reviewedEnglishHash": "181529d8a7b049d3af6c14a0ab2efc217ac4aad6ff8b70f9a66e2fbab459b291"
   },
+  "Unable to retry run": {
+    "en": "Unable to retry run",
+    "zh-CN": "无法重试运行",
+    "reviewedEnglishHash": "537d0b3e65595899485f191ed35fbe99a9501f7bf8952cb8adc4623150702470"
+  },
   "Unable to save issue changes": {
     "en": "Unable to save issue changes",
     "zh-CN": "无法保存任务变更",

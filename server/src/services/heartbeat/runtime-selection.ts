@@ -1475,39 +1475,14 @@ export async function selectHeartbeatRuntime(db: Db, input: HeartbeatRuntimeSele
       onProviderResourceDisposition(providerResourceDispositionForRun);
     }
     await awaitRuntimeSelectionCommitBarrier();
-    const legacySelected = await measureRunTransaction(db, "runtime_selection", async (tx) => {
-      const lockedRun = await measureRunPhase("runtime_selection.row_lock", () => tx
-        .select()
-        .from(heartbeatRuns)
-        .where(eq(heartbeatRuns.id, run.id))
-        .for("update")
-        .limit(1)
-        .then((rows) => rows[0] ?? null));
-      if (!lockedRun) throw new Error("legacy_runtime_run_missing");
-      if (
-        lockedRun.status !== "running" ||
-        lockedRun.resultJson?.startupCancellation ||
-        lockedRun.resultJson?.cancellation
-      ) return false;
-      if (
-        lockedRun.runtimeModeResolvedAt &&
-        lockedRun.runtimeMode !== "legacy"
-      ) {
-        throw new Error("legacy_runtime_mode_conflict");
-      }
-      if (lockedRun.controllerBootId &&
-          !(await renewLegacyControllerLease(tx as unknown as Db, lockedRun))) {
-        onNativeOwnershipHeld();
-        return false;
-      }
-      await measureRunPhase("runtime_selection.run_write", () => tx
+    await measureRunPhase("runtime_selection.run_write", () => db
       .update(heartbeatRuns)
       .set({
         runtimeMode: "legacy",
         runtimeModeResolverVersion:
-          lockedRun.runtimeModeResolverVersion ?? nativeRuntimeResolution.resolverVersion,
-        runtimeModeReason: lockedRun.runtimeModeReason ?? nativeRuntimeResolution.reason,
-        runtimeModeResolvedAt: sql`coalesce(${heartbeatRuns.runtimeModeResolvedAt}, clock_timestamp())`,
+          nativeRuntimeResolution.resolverVersion,
+        runtimeModeReason: nativeRuntimeResolution.reason,
+        runtimeModeResolvedAt: run.runtimeModeResolvedAt ?? new Date(),
         // Preserve server-owned admission and dispatch evidence on this
         // row; never copy another run's execution profile.
         runnerProfileJson: sql`(case when ${heartbeatRuns.runnerProfileJson} ? ${CHAT_CONTROL_RECOVERY_ADMISSION_KEY}
@@ -1522,24 +1497,6 @@ export async function selectHeartbeatRuntime(db: Db, input: HeartbeatRuntimeSele
         updatedAt: new Date(),
       })
       .where(eq(heartbeatRuns.id, run.id)));
-      const persisted = await tx
-        .select({ controllerBootId: heartbeatRuns.controllerBootId })
-        .from(heartbeatRuns)
-        .where(eq(heartbeatRuns.id, run.id))
-        .for("update")
-        .limit(1)
-        .then((rows) => rows[0] ?? null);
-      // The controller lease may have been claimed after the run snapshot that
-      // started this executor was read.  Fence against the persisted owner,
-      // rather than that stale snapshot, so this executor cannot terminalize a
-      // replacement legacy controller during its teardown.
-      if (persisted?.controllerBootId && persisted.controllerBootId !== legacyControllerBootId) {
-        onNativeOwnershipHeld();
-        return false;
-      }
-      return true;
-    });
-    if (!legacySelected) return { selected: false };
 
   }
   return { selected: true, nativeExecution, nativeRunnerInstanceId, brandNewNativeSession, pluginTaskDescription, toolRefreshOnResume, getNativeFreshSessionHandoff, nativeWorkspaceSync };

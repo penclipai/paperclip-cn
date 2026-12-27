@@ -32,7 +32,7 @@ const { requireServerAdapter } = await import("../adapters/registry.js");
 const { execute: openClawExecute } = await import("@penclipai/adapter-openclaw-gateway/server");
 const { gatewayAdapterNetwork } = await import("../adapters/gateway-network.js");
 
-type Adapter = "hermes_gateway" | "openclaw_gateway";
+type Adapter = "openclaw_gateway";
 const servers: Server[] = [];
 
 async function gateway(options: { redirectTo?: string; cutBody?: boolean; finishAfterPolls?: number; tls?: { key: string; cert: string } } = {}) {
@@ -75,10 +75,8 @@ async function gateway(options: { redirectTo?: string; cutBody?: boolean; finish
   return { seen, port: (server.address() as AddressInfo).port };
 }
 
-function config(type: Adapter, host: string, extra: Record<string, unknown> = {}) {
-  return type === "hermes_gateway"
-    ? { apiBaseUrl: `http://${host}`, apiKey: "key", timeoutSec: 5, dangerouslyAllowInsecureRemoteHttp: true, ...extra }
-    : { url: `ws://${host}`, authToken: "token", timeoutSec: 5, ...extra };
+function config(_type: Adapter, host: string, extra: Record<string, unknown> = {}) {
+  return { url: `ws://${host}`, authToken: "token", timeoutSec: 5, ...extra };
 }
 
 function context(type: Adapter, adapterConfig: Record<string, unknown>) {
@@ -110,7 +108,7 @@ afterEach(async () => {
   await Promise.all(servers.splice(0).map((server) => { server.closeAllConnections(); return new Promise((resolve) => server.close(resolve)); }));
 });
 
-describe.each<Adapter>(["hermes_gateway", "openclaw_gateway"])("%s address rules", (type) => {
+describe.each<Adapter>(["openclaw_gateway"])("%s address rules", (type) => {
   describe("on a Cloud managed instance", () => {
     beforeEach(() => { vi.stubEnv("PAPERCLIP_CLOUD_TENANT_SERVER_TOKEN", "test"); });
 
@@ -122,7 +120,6 @@ describe.each<Adapter>(["hermes_gateway", "openclaw_gateway"])("%s address rules
       expect(result.errorMessage).toContain("private or reserved network addresses");
       expect(result.errorMessage).not.toContain("MCP");
       expect(result.errorFamily ?? null).toBeNull();
-      if (type === "hermes_gateway") expect(result.errorCode).toBe("hermes_gateway_api_base_url_invalid");
       const tested = await probe(type, target);
       expect(tested.status).toBe("fail");
       expect(tested.checks).toContainEqual(expect.objectContaining({
@@ -137,8 +134,7 @@ describe.each<Adapter>(["hermes_gateway", "openclaw_gateway"])("%s address rules
       vi.stubEnv("PAPERCLIP_HTTP_ADAPTER_PRIVATE_ENDPOINT_ALLOWLIST", `http://allowed.gateway.test:${port}`);
       const target = config(type, `allowed.gateway.test:${port}`);
       expect(await execute(type, target)).toMatchObject({ exitCode: 0 });
-      expect((await probe(type, target)).checks.map((check) => check.code)).toContain(
-        type === "hermes_gateway" ? "hermes_gateway_health_ok" : "openclaw_gateway_probe_ok");
+      expect((await probe(type, target)).checks.map((check) => check.code)).toContain("openclaw_gateway_probe_ok");
       expect(seen.connections).toBeGreaterThan(1);
     });
   });
@@ -147,15 +143,14 @@ describe.each<Adapter>(["hermes_gateway", "openclaw_gateway"])("%s address rules
     const { port } = await gateway();
     const target = config(type, `localhost:${port}`);
     expect(await execute(type, target)).toMatchObject({ exitCode: 0 });
-    expect((await probe(type, target)).checks.map((check) => check.code)).toContain(
-      type === "hermes_gateway" ? "hermes_gateway_health_ok" : "openclaw_gateway_probe_ok");
+    expect((await probe(type, target)).checks.map((check) => check.code)).toContain("openclaw_gateway_probe_ok");
   });
 });
 
 describe("a gateway that points elsewhere, on a Cloud managed instance", () => {
   beforeEach(() => { vi.stubEnv("PAPERCLIP_CLOUD_TENANT_SERVER_TOKEN", "test"); });
 
-  it.each<Adapter>(["hermes_gateway", "openclaw_gateway"])("%s does not follow a redirect", async (type) => {
+  it.each<Adapter>(["openclaw_gateway"])("%s does not follow a redirect", async (type) => {
     const inner = await gateway();
     const outer = await gateway({ redirectTo: `http://127.0.0.1:${inner.port}` });
     vi.stubEnv("PAPERCLIP_HTTP_ADAPTER_PRIVATE_ENDPOINT_ALLOWLIST", `http://127.0.0.1:${outer.port}`);
@@ -164,25 +159,6 @@ describe("a gateway that points elsewhere, on a Cloud managed instance", () => {
     await probe(type, target);
     expect(outer.seen.connections).toBeGreaterThan(0);
     expect(inner.seen.connections).toBe(0);
-  });
-
-  it("checks the address again for the event stream and status requests of a Hermes run", async () => {
-    const { seen, port } = await gateway();
-    vi.stubEnv("PAPERCLIP_HTTP_ADAPTER_PRIVATE_ENDPOINT_ALLOWLIST", `http://moved.gateway.test:${port}`);
-    dns.answers = ["127.0.0.1", "169.254.169.254"];
-    const { ctx, log } = context("hermes_gateway", config("hermes_gateway", `moved.gateway.test:${port}`, { timeoutSec: 1, eventReconnectMs: 250 }));
-    expect(await requireServerAdapter("hermes_gateway").execute(ctx)).toMatchObject({ exitCode: 1, timedOut: true });
-    expect(seen.paths).toEqual(["POST /v1/runs"]);
-    expect(dns.asked).toBeGreaterThan(3);
-    expect(log.join("")).toContain("private or reserved network addresses");
-  });
-
-  it("reports a Hermes response that stops halfway as a lost connection", async () => {
-    const { port } = await gateway({ cutBody: true });
-    vi.stubEnv("PAPERCLIP_HTTP_ADAPTER_PRIVATE_ENDPOINT_ALLOWLIST", `http://allowed.gateway.test:${port}`);
-    expect(await execute("hermes_gateway", config("hermes_gateway", `allowed.gateway.test:${port}`))).toMatchObject({
-      exitCode: 1, resultJson: { connectionFailure: { operation: "create_run", reason: "connection_reset" } },
-    });
   });
 
   it("retries an OpenClaw gateway that does not answer, as a timeout", async () => {
@@ -208,19 +184,6 @@ describe("a gateway that points elsewhere, on a Cloud managed instance", () => {
       vi.useRealTimers();
       silent.close();
     }
-  });
-
-  it("polls a Hermes run on one checked connection, and notices the end on the next poll", async () => {
-    const { seen, port } = await gateway({ finishAfterPolls: 5 });
-    vi.stubEnv("PAPERCLIP_HTTP_ADAPTER_PRIVATE_ENDPOINT_ALLOWLIST", `http://allowed.gateway.test:${port}`);
-    dns.answers = ["127.0.0.1", "127.0.0.1", "127.0.0.1", "169.254.169.254"];
-    const started = Date.now();
-    expect(await execute("hermes_gateway", config("hermes_gateway", `allowed.gateway.test:${port}`, { timeoutSec: 20, pollIntervalMs: 250 })))
-      .toMatchObject({ exitCode: 0 });
-    expect(Date.now() - started).toBeLessThan(2_500);
-    expect(seen.polls).toBe(5);
-    expect(seen.connections).toBe(3);
-    expect(dns.asked).toBe(3);
   });
 
   it("closes the checked connection when the WebSocket cannot be created", async () => {
@@ -263,15 +226,6 @@ describe("a gateway that points elsewhere, on a Cloud managed instance", () => {
       expect(seen.connections).toBe(1);
       if (error) expect(result).toMatchObject({ exitCode: 1, errorMessage: expect.stringContaining(error) });
       else expect(result).toMatchObject({ exitCode: 0 });
-    });
-
-    it("reuses the checked connection for the polls of a Hermes run", async () => {
-      const { seen, port } = await gateway({ tls: right, finishAfterPolls: 3 });
-      vi.stubEnv("PAPERCLIP_HTTP_ADAPTER_PRIVATE_ENDPOINT_ALLOWLIST", `https://secure.gateway.test:${port}`);
-      trusted.ca = right.cert;
-      expect(await execute("hermes_gateway", { ...config("hermes_gateway", ""), apiBaseUrl: `https://secure.gateway.test:${port}`, pollIntervalMs: 250 }))
-        .toMatchObject({ exitCode: 0 });
-      expect(seen).toMatchObject({ polls: 3, connections: 3 });
     });
   });
 });

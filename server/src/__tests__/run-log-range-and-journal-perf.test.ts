@@ -146,31 +146,31 @@ describe("readS3Range single-RTT ranged reads", () => {
 
     // Payload < limitBytes (10 < 20)
     const less = await store.read(handle, { offset: 0, limitBytes: 20 });
-    expect(less).toEqual({ content: "0123456789", nextOffset: undefined });
+    expect(less).toEqual({ content: "0123456789", endOffset: 10, nextOffset: undefined });
     expect(calls.head).toBe(0);
     expect(calls.get).toBe(1);
 
     // Payload === limitBytes (10 === 10)
     const exact = await store.read(handle, { offset: 0, limitBytes: 10 });
-    expect(exact).toEqual({ content: "0123456789", nextOffset: undefined });
+    expect(exact).toEqual({ content: "0123456789", endOffset: 10, nextOffset: undefined });
     expect(calls.head).toBe(0);
     expect(calls.get).toBe(2);
 
     // Payload > limitBytes (10 > 4)
     const more = await store.read(handle, { offset: 0, limitBytes: 4 });
-    expect(more).toEqual({ content: "0123", nextOffset: 4 });
+    expect(more).toEqual({ content: "0123", endOffset: 4, nextOffset: 4 });
     expect(calls.head).toBe(0);
     expect(calls.get).toBe(3);
 
     // Mid-offset exact boundary (6..9 === 4)
     const midExact = await store.read(handle, { offset: 6, limitBytes: 4 });
-    expect(midExact).toEqual({ content: "6789", nextOffset: undefined });
+    expect(midExact).toEqual({ content: "6789", endOffset: 10, nextOffset: undefined });
     expect(calls.head).toBe(0);
     expect(calls.get).toBe(4);
 
     // Mid-offset with more bytes remaining (4..7, 2 bytes remain)
     const midMore = await store.read(handle, { offset: 4, limitBytes: 4 });
-    expect(midMore).toEqual({ content: "4567", nextOffset: 8 });
+    expect(midMore).toEqual({ content: "4567", endOffset: 8, nextOffset: 8 });
     expect(calls.head).toBe(0);
     expect(calls.get).toBe(5);
   });
@@ -201,6 +201,7 @@ describe("readS3Range single-RTT ranged reads", () => {
       objects.set(emptyHandle.logRef, Buffer.alloc(0));
       expect(await store.read(emptyHandle, { offset: 0, limitBytes: 100 })).toEqual({
         content: "",
+        endOffset: 0,
         nextOffset: undefined,
       });
       expect(calls.get).toBe(1);
@@ -210,17 +211,19 @@ describe("readS3Range single-RTT ranged reads", () => {
       objects.set(nonEmptyHandle.logRef, Buffer.from("abcdef"));
       expect(await store.read(nonEmptyHandle, { offset: 6, limitBytes: 100 })).toEqual({
         content: "",
+        endOffset: 6,
         nextOffset: undefined,
       });
       expect(calls.get).toBe(2);
-      expect(calls.head).toBe(2);
+      expect(calls.head).toBe(1);
 
       expect(await store.read(nonEmptyHandle, { offset: 50, limitBytes: 100 })).toEqual({
         content: "",
+        endOffset: 6,
         nextOffset: undefined,
       });
       expect(calls.get).toBe(3);
-      expect(calls.head).toBe(3);
+      expect(calls.head).toBe(2);
     },
   );
 
@@ -232,10 +235,12 @@ describe("readS3Range single-RTT ranged reads", () => {
 
     expect(await store.read(handle, { offset: 2, limitBytes: 0 })).toEqual({
       content: "",
+      endOffset: 2,
       nextOffset: 2,
     });
     expect(await store.read(handle, { offset: 6, limitBytes: 0 })).toEqual({
       content: "",
+      endOffset: 6,
       nextOffset: undefined,
     });
     expect(calls.get).toBe(0);

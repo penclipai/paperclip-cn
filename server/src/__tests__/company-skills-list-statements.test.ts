@@ -1,4 +1,5 @@
 import { companySkillService } from "../services/company-skills.js";
+import { BUNDLED_PAPERCLIP_SKILL_KEY_PREFIX } from "../services/bundled-paperclip-skills.js";
 import { randomUUID } from "node:crypto";
 import { promises as fs } from "node:fs";
 import request from "supertest";
@@ -237,10 +238,10 @@ describeEmbeddedPostgres("GET /api/companies/:companyId/skills statements per re
 
       const recovered = await request(app).get(`/api/companies/${company.companyId}/skills`).expect(200);
       const keys = recovered.body.map((item: { key: string }) => item.key);
-      expect(keys).toContain("paperclipai/paperclip/paperclip");
+      expect(keys).toContain(`${BUNDLED_PAPERCLIP_SKILL_KEY_PREFIX}paperclip`);
       expect(keys.length).toBeGreaterThan(1);
 
-      const paperclipSkill = recovered.body.find((item: { key: string }) => item.key === "paperclipai/paperclip/paperclip");
+      const paperclipSkill = recovered.body.find((item: { key: string }) => item.key === `${BUNDLED_PAPERCLIP_SKILL_KEY_PREFIX}paperclip`);
       const releaseVersions = await ctx.db
         .select({ releaseId: companySkillVersions.releaseId })
         .from(companySkillVersions)
@@ -377,7 +378,7 @@ describeEmbeddedPostgres("GET /api/companies/:companyId/skills statements per re
       expect(afterLastEditor.transactions - beforeLastEditor.transactions).toBe(0);
       expect(afterLastEditor.waits - beforeLastEditor.waits).toBe(1);
 
-      const coreSkill = warmBaseline.body.find((item: { key: string }) => item.key === "paperclipai/paperclip/paperclip");
+      const coreSkill = warmBaseline.body.find((item: { key: string }) => item.key === `${BUNDLED_PAPERCLIP_SKILL_KEY_PREFIX}paperclip`);
       expect(coreSkill?.id).toBeTruthy();
       await ctx.db.delete(companySkills).where(eq(companySkills.id, coreSkill.id));
 
@@ -387,7 +388,7 @@ describeEmbeddedPostgres("GET /api/companies/:companyId/skills statements per re
       const recovered = await request(app)
         .get(`/api/companies/${company.companyId}/skills`)
         .expect(200);
-      expect(recovered.body.some((item: { key: string }) => item.key === "paperclipai/paperclip/paperclip")).toBe(true);
+      expect(recovered.body.some((item: { key: string }) => item.key === `${BUNDLED_PAPERCLIP_SKILL_KEY_PREFIX}paperclip`)).toBe(true);
     } finally {
       statements.uninstall();
     }

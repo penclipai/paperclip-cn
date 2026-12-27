@@ -2002,7 +2002,7 @@ describe("agent test-environment route", () => {
       expect(testEnvironmentSpy.mock.calls[0]?.[0]?.executionTarget ?? null).toBeNull();
     });
 
-    it("tests hermes_gateway without acquiring a sandbox lease when Paperclip Sandbox is the instance default", async () => {
+    it("tests openclaw_gateway without acquiring a sandbox lease when Paperclip Sandbox is the instance default", async () => {
       const paperclipSandbox = {
         id: "55555555-5555-4555-8555-555555555555",
         companyId: null,
@@ -2019,28 +2019,27 @@ describe("agent test-environment route", () => {
       });
       mockEnvironmentService.getById.mockResolvedValue(paperclipSandbox);
       const { getServerAdapter } = await import("../adapters/index.js");
-      const hermesSpy = vi.spyOn(getServerAdapter("hermes_gateway")!, "testEnvironment").mockResolvedValueOnce({
-        adapterType: "hermes_gateway",
+      const gatewaySpy = vi.spyOn(getServerAdapter("openclaw_gateway")!, "testEnvironment").mockResolvedValueOnce({
+        adapterType: "openclaw_gateway",
         status: "pass",
-        checks: [{ code: "hermes_gateway_health_ok", level: "info", message: "Reachable" }],
+        checks: [{ code: "openclaw_gateway_probe_ok", level: "info", message: "Reachable" }],
         testedAt: new Date(0).toISOString(),
       });
       try {
         const app = await createApp();
         const res = await request(app)
-          .post("/api/companies/company-1/adapters/hermes_gateway/test-environment")
+          .post("/api/companies/company-1/adapters/openclaw_gateway/test-environment")
           .send({
-            adapterConfig: { apiBaseUrl: "https://hermes.example.com" },
-            testCredentials: { API_SERVER_KEY: "gateway-probe-key" },
+            adapterConfig: { url: "wss://gateway.example.com" },
           });
 
         expect(res.status, JSON.stringify(res.body)).toBe(200);
         expect(res.body.status, JSON.stringify(res.body)).toBe("pass");
         expect(mockEnvironmentRuntime.acquireRunLease).not.toHaveBeenCalled();
-        expect(hermesSpy).toHaveBeenCalledTimes(1);
-        expect(hermesSpy.mock.calls[0]?.[0]?.executionTarget ?? null).toBeNull();
+        expect(gatewaySpy).toHaveBeenCalledTimes(1);
+        expect(gatewaySpy.mock.calls[0]?.[0]?.executionTarget ?? null).toBeNull();
       } finally {
-        hermesSpy.mockRestore();
+        gatewaySpy.mockRestore();
       }
     });
 
@@ -2048,7 +2047,7 @@ describe("agent test-environment route", () => {
       ["sandbox", "Paperclip Sandbox", { provider: "fake-plugin" }],
       ["plugin", "Paperclip Computer", { pluginKey: "acme.computers", driverKey: "tasks", driverConfig: {} }],
     ] as const)(
-      "tests hermes_gateway directly when an explicit %s environment is passed, without leasing it",
+      "tests openclaw_gateway directly when an explicit %s environment is passed, without leasing it",
       async (driver, name, config) => {
         const env = {
           id: "66666666-6666-4666-8666-666666666666",
@@ -2060,33 +2059,33 @@ describe("agent test-environment route", () => {
         };
         mockEnvironmentService.getById.mockResolvedValue(env);
         const { getServerAdapter } = await import("../adapters/index.js");
-        const hermesSpy = vi.spyOn(getServerAdapter("hermes_gateway")!, "testEnvironment").mockResolvedValueOnce({
-          adapterType: "hermes_gateway",
+        const gatewaySpy = vi.spyOn(getServerAdapter("openclaw_gateway")!, "testEnvironment").mockResolvedValueOnce({
+          adapterType: "openclaw_gateway",
           status: "pass",
-          checks: [{ code: "hermes_gateway_health_ok", level: "info", message: "Reachable" }],
+          checks: [{ code: "openclaw_gateway_probe_ok", level: "info", message: "Reachable" }],
           testedAt: new Date(0).toISOString(),
         });
         try {
           const app = await createApp();
           const res = await request(app)
-            .post("/api/companies/company-1/adapters/hermes_gateway/test-environment")
+            .post("/api/companies/company-1/adapters/openclaw_gateway/test-environment")
             .send({
-              adapterConfig: { apiBaseUrl: "https://hermes.example.com" },
+              adapterConfig: { url: "wss://gateway.example.com" },
               environmentId: env.id,
             });
 
           expect(res.status, JSON.stringify(res.body)).toBe(200);
           expect(res.body.status, JSON.stringify(res.body)).toBe("pass");
           expect(mockEnvironmentRuntime.acquireRunLease).not.toHaveBeenCalled();
-          expect(hermesSpy).toHaveBeenCalledTimes(1);
-          expect(hermesSpy.mock.calls[0]?.[0]?.executionTarget ?? null).toBeNull();
+          expect(gatewaySpy).toHaveBeenCalledTimes(1);
+          expect(gatewaySpy.mock.calls[0]?.[0]?.executionTarget ?? null).toBeNull();
         } finally {
-          hermesSpy.mockRestore();
+          gatewaySpy.mockRestore();
         }
       },
     );
 
-    it("merges environment envVars and reports missing secret bindings for hermes_gateway without leasing a sandbox", async () => {
+    it("merges environment envVars and reports missing secret bindings for openclaw_gateway without leasing a sandbox", async () => {
       const paperclipSandbox = {
         id: "88888888-8888-4888-8888-888888888888",
         companyId: null,
@@ -2122,25 +2121,25 @@ describe("agent test-environment route", () => {
         manifest: [],
       });
       const { getServerAdapter } = await import("../adapters/index.js");
-      const hermesSpy = vi.spyOn(getServerAdapter("hermes_gateway")!, "testEnvironment").mockResolvedValueOnce({
-        adapterType: "hermes_gateway",
+      const gatewaySpy = vi.spyOn(getServerAdapter("openclaw_gateway")!, "testEnvironment").mockResolvedValueOnce({
+        adapterType: "openclaw_gateway",
         status: "pass",
-        checks: [{ code: "hermes_gateway_health_ok", level: "info", message: "Reachable" }],
+        checks: [{ code: "openclaw_gateway_probe_ok", level: "info", message: "Reachable" }],
         testedAt: new Date(0).toISOString(),
       });
       try {
         const app = await createApp();
         const res = await request(app)
-          .post("/api/companies/company-1/adapters/hermes_gateway/test-environment")
+          .post("/api/companies/company-1/adapters/openclaw_gateway/test-environment")
           .send({
-            adapterConfig: { apiBaseUrl: "https://hermes.example.com" },
+            adapterConfig: { url: "wss://gateway.example.com" },
           });
 
         expect(res.status, JSON.stringify(res.body)).toBe(200);
         expect(mockEnvironmentRuntime.acquireRunLease).not.toHaveBeenCalled();
-        expect(hermesSpy).toHaveBeenCalledTimes(1);
-        expect(hermesSpy.mock.calls[0]?.[0]?.executionTarget ?? null).toBeNull();
-        expect(hermesSpy.mock.calls[0]?.[0]?.config?.env).toEqual({ GOOD: "ok" });
+        expect(gatewaySpy).toHaveBeenCalledTimes(1);
+        expect(gatewaySpy.mock.calls[0]?.[0]?.executionTarget ?? null).toBeNull();
+        expect(gatewaySpy.mock.calls[0]?.[0]?.config?.env).toEqual({ GOOD: "ok" });
         expect(res.body.status).toBe("fail");
         expect(res.body.checks).toEqual(
           expect.arrayContaining([
@@ -2152,11 +2151,11 @@ describe("agent test-environment route", () => {
           ]),
         );
       } finally {
-        hermesSpy.mockRestore();
+        gatewaySpy.mockRestore();
       }
     });
 
-    it("tests hermes_gateway when managed-sandbox-only is enabled and no managed sandbox exists", async () => {
+    it("tests openclaw_gateway when managed-sandbox-only is enabled and no managed sandbox exists", async () => {
       mockInstanceSettingsService.get.mockResolvedValue({
         defaultEnvironmentId: null,
       });
@@ -2165,31 +2164,31 @@ describe("agent test-environment route", () => {
       });
       mockEnvironmentService.findManagedSandboxEnvironment.mockResolvedValue(null);
       const { getServerAdapter } = await import("../adapters/index.js");
-      const hermesSpy = vi.spyOn(getServerAdapter("hermes_gateway")!, "testEnvironment").mockResolvedValueOnce({
-        adapterType: "hermes_gateway",
+      const gatewaySpy = vi.spyOn(getServerAdapter("openclaw_gateway")!, "testEnvironment").mockResolvedValueOnce({
+        adapterType: "openclaw_gateway",
         status: "pass",
-        checks: [{ code: "hermes_gateway_health_ok", level: "info", message: "Reachable" }],
+        checks: [{ code: "openclaw_gateway_probe_ok", level: "info", message: "Reachable" }],
         testedAt: new Date(0).toISOString(),
       });
       try {
         const app = await createApp();
         const res = await request(app)
-          .post("/api/companies/company-1/adapters/hermes_gateway/test-environment")
+          .post("/api/companies/company-1/adapters/openclaw_gateway/test-environment")
           .send({
-            adapterConfig: { apiBaseUrl: "https://hermes.example.com" },
+            adapterConfig: { url: "wss://gateway.example.com" },
           });
 
         expect(res.status, JSON.stringify(res.body)).toBe(200);
         expect(res.body.status, JSON.stringify(res.body)).toBe("pass");
         expect(mockEnvironmentRuntime.acquireRunLease).not.toHaveBeenCalled();
-        expect(hermesSpy).toHaveBeenCalledTimes(1);
-        expect(hermesSpy.mock.calls[0]?.[0]?.executionTarget ?? null).toBeNull();
+        expect(gatewaySpy).toHaveBeenCalledTimes(1);
+        expect(gatewaySpy.mock.calls[0]?.[0]?.executionTarget ?? null).toBeNull();
       } finally {
-        hermesSpy.mockRestore();
+        gatewaySpy.mockRestore();
       }
     });
 
-    it("still rejects a foreign company environment for hermes_gateway before probing", async () => {
+    it("still rejects a foreign company environment for openclaw_gateway before probing", async () => {
       const foreignEnv = {
         id: "77777777-7777-4777-8777-777777777777",
         companyId: "company-other",
@@ -2201,20 +2200,20 @@ describe("agent test-environment route", () => {
       mockEnvironmentService.getById.mockResolvedValue(foreignEnv);
       mockEnvironmentService.listBoundCompanyIds.mockResolvedValue(["company-other"]);
       const { getServerAdapter } = await import("../adapters/index.js");
-      const hermesSpy = vi.spyOn(getServerAdapter("hermes_gateway")!, "testEnvironment");
+      const gatewaySpy = vi.spyOn(getServerAdapter("openclaw_gateway")!, "testEnvironment");
       try {
         const app = await createApp();
         const res = await request(app)
-          .post("/api/companies/company-1/adapters/hermes_gateway/test-environment")
+          .post("/api/companies/company-1/adapters/openclaw_gateway/test-environment")
           .send({
-            adapterConfig: { apiBaseUrl: "https://hermes.example.com" },
+            adapterConfig: { url: "wss://gateway.example.com" },
             environmentId: foreignEnv.id,
           });
 
         expect(res.status, JSON.stringify(res.body)).toBe(403);
-        expect(hermesSpy).not.toHaveBeenCalled();
+        expect(gatewaySpy).not.toHaveBeenCalled();
       } finally {
-        hermesSpy.mockRestore();
+        gatewaySpy.mockRestore();
       }
     });
   });

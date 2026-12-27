@@ -4998,7 +4998,7 @@ export function ConnectionAccessDefaults({
           className="ml-auto h-auto shrink-0 p-0 text-xs font-semibold underline underline-offset-2"
           disabled={disabled}
         >
-          {expanded && !forceOpen ? "Done" : "Change"}
+          {expanded && !forceOpen ? translateInstant("Done", { defaultValue: "Done" }) : translateInstant("apps.detail.common.change")}
         </Button></CollapsibleTrigger>
       </div>
       {flat && <div className="mt-2 flex flex-wrap items-center gap-1.5" role="group" aria-label="Credential access">
@@ -5127,7 +5127,7 @@ export function ConnectionSetupCompletionScreen({
             <>
               {" "}
               <button type="button" className="font-medium text-foreground underline underline-offset-2" onClick={onChangeDefault}>
-                Change
+                {translateInstant("apps.detail.common.change", { defaultValue: "Change" })}
               </button>
             </>
           ) : null}

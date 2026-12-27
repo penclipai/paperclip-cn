@@ -93,7 +93,7 @@ describe("shipped skills catalog", () => {
     expect(TRACKED_SKILL_FILES).toContain(
       path.join(
         REPO_ROOT,
-        "packages/skills-catalog/catalog/bundled/paperclip-operations/summarize-status/SKILL.md",
+        "packages/skills-catalog/catalog/bundled/paperclip-operations/task-planning/SKILL.md",
       ),
     );
     expect(TRACKED_SKILL_FILES).toContain(

@@ -1830,7 +1830,7 @@ function normalizeFileInventory(row: { fileInventory: unknown }): CompanySkillFi
       return [{
         path: String(entry.path ?? ""),
         kind: (String(entry.kind ?? "other") as CompanySkillFileInventoryEntry["kind"]),
-        ...(typeof entry.executable === "boolean" ? { executable: entry.executable } : {}),
+        ...(entry.executable ? { executable: true } : {}),
       }];
     })
     : [];
@@ -1968,7 +1968,7 @@ function serializeFileInventory(
   return fileInventory.map((entry) => ({
     path: entry.path,
     kind: entry.kind,
-    ...(typeof entry.executable === "boolean" ? { executable: entry.executable } : {}),
+    ...(entry.executable ? { executable: true } : {}),
   }));
 }
 
@@ -1980,7 +1980,7 @@ function serializeVersionFileInventory(
     kind: entry.kind,
     content: entry.content,
     ...(entry.encoding ? { encoding: entry.encoding } : {}),
-    ...(typeof entry.executable === "boolean" ? { executable: entry.executable } : {}),
+    ...(entry.executable ? { executable: true } : {}),
   }));
 }
 
@@ -2009,7 +2009,7 @@ function toCompanySkillVersion(row: CompanySkillVersionRow): CompanySkillVersion
           kind: (String(entry.kind ?? "other") as CompanySkillFileInventoryEntry["kind"]),
           content: String(entry.content ?? ""),
           ...(entry.encoding === "base64" ? { encoding: "base64" as const } : {}),
-          ...(typeof entry.executable === "boolean" ? { executable: entry.executable } : {}),
+          ...(entry.executable ? { executable: true } : {}),
         }];
       })
       : [],
@@ -4021,7 +4021,7 @@ export function companySkillService(db: Db, options: { actor?: AuthorizationActo
         kind: detail.kind,
         content: detail.content,
         ...(detail.encoding ? { encoding: detail.encoding } : {}),
-        ...(typeof detail.executable === "boolean" ? { executable: detail.executable } : {}),
+        ...(detail.executable ? { executable: true } : {}),
       });
     }
     return out;

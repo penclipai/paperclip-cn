@@ -673,10 +673,9 @@ async function copySnapshotEntry(
       await fs.copyFile(sourcePath, temporary);
     });
     await fs.chmod(temporary, entry.mode);
-    // Windows FlushFileBuffers rejects a read-only handle (EPERM). Keep this
-    // durable-copy boundary strict by opening the already-written temporary
-    // file read/write; failures must still abort the rename.
-    const file = await fs.open(temporary, "r+");
+    // Windows FlushFileBuffers rejects a read-only handle (EPERM); on POSIX,
+    // copied git objects are mode 0444 so opening with "r+" fails with EACCES.
+    const file = await fs.open(temporary, process.platform === "win32" ? "r+" : "r");
     try { await file.sync(); } finally { await file.close(); }
     const existing = await fs.lstat(targetPath).catch(() => null);
     if (existing?.isDirectory()) await fs.rm(targetPath, { recursive: true, force: true });

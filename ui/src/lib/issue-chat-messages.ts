@@ -853,13 +853,13 @@ function runDurationLabel(run: {
     case "cancelled":
       if (isOperatorInterruptedRun(run.resultJson, run.errorCode)) {
         return durationText
-          ? translateInstant("Interrupted by board after {{duration}}", { duration: durationText, defaultValue: "Interrupted by board after {{duration}}" })
-          : translateInstant("Interrupted by board", { defaultValue: "Interrupted by board" });
+          ? translateInstant("Interrupted by a user after {{duration}}", { duration: durationText, defaultValue: "Interrupted by a user after {{duration}}" })
+          : translateInstant("Interrupted by a user", { defaultValue: "Interrupted by a user" });
       }
       if (stopReason === "paused") {
         return durationText
-          ? translateInstant("Paused by board after {{duration}}", { duration: durationText, defaultValue: "Paused by board after {{duration}}" })
-          : translateInstant("Paused by board", { defaultValue: "Paused by board" });
+          ? translateInstant("Paused by a user after {{duration}}", { duration: durationText, defaultValue: "Paused by a user after {{duration}}" })
+          : translateInstant("Paused by a user", { defaultValue: "Paused by a user" });
       }
       return durationText
         ? translateInstant("Cancelled after {{duration}}", { duration: durationText, defaultValue: "Cancelled after {{duration}}" })

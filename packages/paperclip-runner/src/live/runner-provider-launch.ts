@@ -377,13 +377,11 @@ export function createRunnerProviderLaunch(
           disableProjectInstructions: settings.disableCodexProjectInstructions ?? input.options.disableCodexProjectInstructions,
           readOnlyRoots: [
             ...trustedRuntimeReadOnlyRoots(input.options.environment),
-            ...(runtimeContext
-              ? [
-                  resolve(codexHome, "skills"),
-                  runtimeContext.instructions.bundle.rootPath,
-                  ...runtimeContext.skills.map((skill) => skill.bundle.rootPath),
-                ]
-              : []),
+            ...codexRuntimeContextReadOnlyRoots(
+              codexHome,
+              runtimeContext,
+              input.options.runnerFilesystemRoot,
+            ),
           ],
         }),
         providerNodeCommand,

@@ -258,7 +258,7 @@ describeEmbeddedPostgres("missing server telemetry emissions", () => {
       const taskRunEvents = capturedEvents.filter((e) => e.event === "agent.task_run");
       expect(taskRunEvents).toHaveLength(1);
       expect(taskRunEvents[0]?.dims).toMatchObject({
-        agent_id: agentId,
+        agent_id: `hashed:${agentId}`,
         state: "failed",
         adapter_type: "claude_local",
         agent_role: "engineer",
@@ -474,7 +474,7 @@ describeEmbeddedPostgres("missing server telemetry emissions", () => {
       const completedEvents = capturedEvents.filter((e) => e.event === "agent.task_completed");
       expect(completedEvents).toHaveLength(1);
       expect(completedEvents[0]?.dims).toMatchObject({
-        agent_id: reviewerAgentId,
+        agent_id: `hashed:${reviewerAgentId}`,
         agent_role: "qa",
         adapter_type: "codex_local",
         model: "gpt-5-codex",
@@ -515,7 +515,7 @@ describeEmbeddedPostgres("missing server telemetry emissions", () => {
       const goalCreated = capturedEvents.filter((e) => e.event === "goal.created");
       expect(agentCreated).toHaveLength(1);
       expect(agentCreated[0]?.dims).toMatchObject({
-        agent_id: first.agentId,
+        agent_id: `hashed:${first.agentId}`,
         agent_role: "ceo",
       });
       expect(agentCreated[0]?.companyId).toBe(companyId);
@@ -754,7 +754,7 @@ describeEmbeddedPostgres("missing server telemetry emissions", () => {
         const taskRunEvents = capturedEvents.filter((e) => e.event === "agent.task_run");
         expect(taskRunEvents).toHaveLength(1);
         expect(taskRunEvents[0]?.dims).toMatchObject({
-          agent_id: agentId,
+          agent_id: `hashed:${agentId}`,
           state: "failed",
           adapter_type: "claude_local",
           agent_role: "engineer",
@@ -898,7 +898,7 @@ describeEmbeddedPostgres("missing server telemetry emissions", () => {
       const taskRunEvents = capturedEvents.filter((e) => e.event === "agent.task_run");
       expect(taskRunEvents).toHaveLength(1);
       expect(taskRunEvents[0]?.dims).toMatchObject({
-        agent_id: agentId,
+        agent_id: `hashed:${agentId}`,
         state: "failed",
         adapter_type: "claude_local",
         agent_role: "engineer",
@@ -970,7 +970,7 @@ describeEmbeddedPostgres("missing server telemetry emissions", () => {
       const taskRunEvents = capturedEvents.filter((e) => e.event === "agent.task_run");
       expect(taskRunEvents).toHaveLength(1);
       expect(taskRunEvents[0]?.dims).toMatchObject({
-        agent_id: agentId,
+        agent_id: `hashed:${agentId}`,
         state: "failed",
         adapter_type: "claude_local",
         agent_role: "engineer",
@@ -1039,7 +1039,7 @@ describeEmbeddedPostgres("missing server telemetry emissions", () => {
       const taskRunEvents = capturedEvents.filter((e) => e.event === "agent.task_run");
       expect(taskRunEvents).toHaveLength(1);
       expect(taskRunEvents[0]?.dims).toMatchObject({
-        agent_id: agentId,
+        agent_id: `hashed:${agentId}`,
         state: "failed",
         adapter_type: "claude_local",
         agent_role: "engineer",
@@ -1383,7 +1383,7 @@ describeEmbeddedPostgres("missing server telemetry emissions", () => {
       const taskRunEvents = capturedEvents.filter((e) => e.event === "agent.task_run");
       expect(taskRunEvents).toHaveLength(1);
       expect(taskRunEvents[0]?.dims).toMatchObject({
-        agent_id: agentId,
+        agent_id: `hashed:${agentId}`,
         state: "failed",
         adapter_type: "claude_local",
         agent_role: "engineer",
@@ -1408,7 +1408,7 @@ describeEmbeddedPostgres("missing server telemetry emissions", () => {
       const taskRunEvents = capturedEvents.filter((e) => e.event === "agent.task_run");
       expect(taskRunEvents).toHaveLength(1);
       expect(taskRunEvents[0]?.dims).toMatchObject({
-        agent_id: agentId,
+        agent_id: `hashed:${agentId}`,
         state: "failed",
         adapter_type: "claude_local",
         agent_role: "engineer",

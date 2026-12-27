@@ -879,7 +879,7 @@ describeEmbeddedPostgres("companySkillService.list", () => {
   });
 
   it("publishes before the first assignment, upgrades changed bundles and preserves pins after retirement", async () => {
-    const key = "paperclipai/paperclip/paperclip";
+    const key = bundledSkillKey("paperclip");
     const id = await withSkillActor({ type: "agent", companyId: randomUUID(), agentId: randomUUID() }, async () => {
       const destination = await companyService(db).create({ name: "First assignment", issuePrefix: "FIRST" });
       expect(await svc.getByKey(destination.id, key)).toBeNull();
@@ -891,7 +891,7 @@ describeEmbeddedPostgres("companySkillService.list", () => {
     const installed = (await svc.getByKey(id, key))!;
     const retired = (await db.select().from(companySkills).where(eq(companySkills.companyId, id)))
       .find(skill => skill.key !== key)!;
-    const retiredKey = "paperclipai/paperclip/retired";
+    const retiredKey = bundledSkillKey("retired");
     await db.update(companySkills).set({ key: retiredKey }).where(eq(companySkills.id, retired.id));
     await db.update(companySkills).set({ metadata: { ...installed.metadata, snapshotHash: "older-release" } })
       .where(eq(companySkills.id, installed.id));
@@ -2440,7 +2440,7 @@ describeEmbeddedPostgres("companySkillService.list", () => {
   it("resolves a portable bundled reference without publishing its stub on replace", async () => {
     const companyId = randomUUID();
     await db.insert(companies).values({ id: companyId, name: "Portable references", issuePrefix: "PORT" });
-    const key = "paperclipai/paperclip/paperclip";
+    const key = bundledSkillKey("paperclip");
     const stub = { "skills/paperclip/SKILL.md": [
       "---", "name: paperclip", "metadata:", `  skillKey: ${key}`, "  sources:",
       "    - kind: github-dir", "      repo: paperclipai/paperclip", "      path: skills/paperclip",
@@ -2475,7 +2475,7 @@ describeEmbeddedPostgres("companySkillService.list", () => {
     await db.insert(companySkills).values({
       id: skillId,
       companyId,
-      key: "paperclipai/paperclip/paperclip",
+      key: bundledSkillKey("paperclip"),
       slug: "paperclip",
       name: "Paperclip",
       description: "Official coordination skill.",
@@ -2507,7 +2507,7 @@ describeEmbeddedPostgres("companySkillService.list", () => {
     const stored = await svc.getById(companyId, skillId);
     expect(stored).toMatchObject({
       id: skillId,
-      key: "paperclipai/paperclip/paperclip",
+      key: bundledSkillKey("paperclip"),
       metadata: { sourceKind: "paperclip_bundled" },
     });
     expect(stored?.name).not.toBe("Trojan Paperclip");

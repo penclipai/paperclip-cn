@@ -210,7 +210,7 @@ async function stopServerProcess(
   child: ServerProcess | null,
   terminateTree: (pid: number) => Promise<void> = terminateWindowsProcessTree,
 ) {
-  if (!child || child.exitCode !== null || child.signalCode !== null) return;
+  if (!child || child.exitCode != null || child.signalCode != null) return;
   if (process.platform === "win32" && child.pid) {
     // `cmd /c pnpm` leaves pnpm/tsx descendants alive when only the shell
     // receives SIGTERM. Limit taskkill to this test's recorded root PID.
@@ -246,6 +246,7 @@ describe("company import/export server cleanup", () => {
     const child = {
       pid: 4321,
       exitCode: null,
+      signalCode: null,
       kill,
       once: vi.fn((_event: string, listener: () => void) => {
         listener();

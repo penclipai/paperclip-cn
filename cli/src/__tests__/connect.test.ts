@@ -248,7 +248,7 @@ describe("connect command", () => {
     expect(loginBoardCli).toHaveBeenCalledWith(expect.objectContaining({
       apiBase: API_BASE,
       requestedAccess: "board",
-      command: "paperclipai connect",
+      command: "penclip connect",
     }));
     expect(
       fetchMock.mock.calls.map((call) => [

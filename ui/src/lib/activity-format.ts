@@ -563,7 +563,7 @@ function readIssueReferences(details: ActivityDetails, key: string): ActivityIss
 
 function formatUserLabel(userId: string | null | undefined, options: ActivityFormatOptions = {}): string {
   if (!userId) return translateInstant("activityFormat.board", { defaultValue: "Board" });
-  if (userId === "local-board") return options.userProfileMap?.get(userId)?.label ?? translateInstant("activityFormat.board", { defaultValue: "Board" });
+  if (userId === "local-board") return options.userProfileMap?.get(userId)?.label ?? translateInstant("Local user");
   if (options.currentUserId && userId === options.currentUserId) return translateInstant("activityFormat.you", { defaultValue: "You" });
   const profile = options.userProfileMap?.get(userId);
   if (profile) return profile.label;

@@ -333,7 +333,7 @@ describe("selectHeartbeatEnvironment", () => {
     const localEnv = makeEnvironment({ id: "env-local", driver: "local" });
     const settings = makeInstanceSettings({ enableManagedSandboxOnly: true, defaultEnvironmentId: null });
 
-    const outboundOnlyTypes = ["http", "openclaw_gateway", "hermes_gateway", "cursor_cloud", "headless"];
+    const outboundOnlyTypes = ["http", "openclaw_gateway", "cursor_cloud", "headless"];
     for (const adapterType of outboundOnlyTypes) {
       const findManagedSandboxEnvironment = vi.fn(async () => null);
       const result = await selectHeartbeatEnvironment(

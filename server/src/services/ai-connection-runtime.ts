@@ -354,8 +354,8 @@ export async function prepareManagedAiRuntime(
       acpxAgent: input.config.acpxAgent,
     }),
   ]);
-  if (selectionResult.status === "rejected") throw selectionResult.reason;
   if (projectAuthResult.status === "rejected") throw projectAuthResult.reason;
+  if (selectionResult.status === "rejected") throw selectionResult.reason;
   const selection = selectionResult.value;
   const retainedCleanupScope = { companyId: input.companyId, accountKey: selection.grant.id };
   void reconcileRetainedAiCleanup(retainedCleanupScope).catch(() => undefined);

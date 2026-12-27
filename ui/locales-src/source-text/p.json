@@ -549,6 +549,16 @@
     "zh-CN": "已暂停智能体",
     "reviewedEnglishHash": "751e5a2323f2a240d9e229c71b163c2cfff444a591d1d15a262571306fcbc85f"
   },
+  "Paused by a user": {
+    "en": "Paused by a user",
+    "zh-CN": "已由用户暂停",
+    "reviewedEnglishHash": "7d71fb383b197494c12a71e39756712bde82ee47aea3f956e2043fe74f2cbf19"
+  },
+  "Paused by a user after {{duration}}": {
+    "en": "Paused by a user after {{duration}}",
+    "zh-CN": "{{duration}}后由用户暂停",
+    "reviewedEnglishHash": "3c8fc2795255584d8e97a251d000eba252c7076dbce0f6d79c4eb28f7fd0d19b"
+  },
   "Paused by board": {
     "en": "Paused by board",
     "zh-CN": "已由董事会暂停",

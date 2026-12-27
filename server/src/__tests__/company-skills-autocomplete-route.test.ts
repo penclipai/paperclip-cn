@@ -1,4 +1,5 @@
 import { companySkillService } from "../services/company-skills.js";
+import { BUNDLED_PAPERCLIP_SKILL_KEY_PREFIX } from "../services/bundled-paperclip-skills.js";
 import { randomUUID } from "node:crypto";
 import express from "express";
 import request from "supertest";
@@ -540,18 +541,18 @@ describeEmbeddedPostgres("GET /api/companies/:companyId/skills?view=autocomplete
     expect(keys).toHaveLength(1);
     await companySkillService(ctx.db).syncBundledSkills(company.companyId);
     const upgraded = await request(app).get(`/api/companies/${company.companyId}/skills?view=autocomplete`).expect(200);
-    expect(upgraded.body.map((item: { key: string }) => item.key)).toContain("paperclipai/paperclip/first-task");
+    expect(upgraded.body.map((item: { key: string }) => item.key)).toContain(`${BUNDLED_PAPERCLIP_SKILL_KEY_PREFIX}first-task`);
 
     // Reads cannot install a missing bundle, even in an initialized company.
     await ctx.db
       .delete(companySkills)
-      .where(eq(companySkills.key, "paperclipai/paperclip/first-task"));
+      .where(eq(companySkills.key, `${BUNDLED_PAPERCLIP_SKILL_KEY_PREFIX}first-task`));
 
     const repairedRes = await request(app)
       .get(`/api/companies/${company.companyId}/skills?view=autocomplete`)
       .expect(200);
     const repairedKeys = (repairedRes.body as Array<{ key: string }>).map((item) => item.key);
-    expect(repairedKeys).not.toContain("paperclipai/paperclip/first-task");
+    expect(repairedKeys).not.toContain(`${BUNDLED_PAPERCLIP_SKILL_KEY_PREFIX}first-task`);
   }, 60_000);
 
   it("keeps restricted bundled skills hidden on repeated autocomplete reads", async () => {
@@ -563,7 +564,7 @@ describeEmbeddedPostgres("GET /api/companies/:companyId/skills?view=autocomplete
       .get(`/api/companies/${company.companyId}/skills?view=autocomplete`)
       .expect(200);
     const initialKeys = (initialRes.body as Array<{ key: string }>).map((item) => item.key);
-    expect(initialKeys).toContain("paperclipai/paperclip/first-task");
+    expect(initialKeys).toContain(`${BUNDLED_PAPERCLIP_SKILL_KEY_PREFIX}first-task`);
 
     // Restrict a bundled skill to a private project so non-member actors cannot see it
     const [privateProject] = await ctx.db
@@ -605,7 +606,7 @@ describeEmbeddedPostgres("GET /api/companies/:companyId/skills?view=autocomplete
       .where(
         and(
           eq(companySkills.companyId, company.companyId),
-          eq(companySkills.key, "paperclipai/paperclip/first-task"),
+          eq(companySkills.key, `${BUNDLED_PAPERCLIP_SKILL_KEY_PREFIX}first-task`),
         ),
       );
 
@@ -623,7 +624,7 @@ describeEmbeddedPostgres("GET /api/companies/:companyId/skills?view=autocomplete
       .get(`/api/companies/${company.companyId}/skills?view=autocomplete`)
       .expect(200);
     const restrictedKeys = (restrictedRes.body as Array<{ key: string }>).map((item) => item.key);
-    expect(restrictedKeys).not.toContain("paperclipai/paperclip/first-task");
+    expect(restrictedKeys).not.toContain(`${BUNDLED_PAPERCLIP_SKILL_KEY_PREFIX}first-task`);
     expect(restrictedRes.headers["server-timing"]).toContain("paperclip_skills;dur=");
 
     const secondRes = await request(restrictedApp)

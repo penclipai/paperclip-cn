@@ -292,7 +292,7 @@ ${options.brokerFile ? String.raw`
   // The broker capability authenticates only the credential request above.
   // Downstream Git/GitHub commands receive the resulting per-operation
   // credential, never the control-plane capability that obtained it.
-  delete env.PAPERCLIP_GITHUB_BROKER_TOKEN;
+  if (!localOperation || ${Boolean(options.brokerFile)}) delete env.PAPERCLIP_GITHUB_BROKER_TOKEN;
   delete env.PAPERCLIP_GITHUB_BRIDGE_TOKEN;
   delete env.PAPERCLIP_API_KEY;
   // Only this invocation and its children inherit the captured credential.

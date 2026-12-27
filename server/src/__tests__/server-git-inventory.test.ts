@@ -21,7 +21,7 @@ const USES_HELPER: Record<string, number> = {
 };
 const NO_TASK_REPOSITORY: Record<string, number> = {
   "packages/adapter-utils/src/execution-target.ts": 2,
-  "packages/adapter-utils/src/sandbox-managed-runtime.ts": 1,
+  "packages/adapter-utils/src/sandbox-managed-runtime.ts": 2,
   "packages/paperclip-runner/src/drivers/codex/codex-startup-trust.ts": 2,
   "server/src/instrumentation.ts": 1,
   "server/src/server-info.ts": 3,
@@ -91,7 +91,7 @@ const partsOf = (syntax: Syntax) => Object.values(syntax).flatMap((value) => Arr
 const everyPart = (syntax: Syntax): Syntax[] => [syntax, ...partsOf(syntax).flatMap(everyPart)];
 
 function fileOf(file: string, source: string): string {
-  const place = source.startsWith(".") ? path.posix.join(path.posix.dirname(file), source) : source.replace(/^@paperclipai\/adapter-utils/, "packages/adapter-utils/src");
+  const place = source.startsWith(".") ? path.posix.join(path.posix.dirname(file), source) : source.replace(/^@(?:penclipai|paperclipai)\/adapter-utils/, "packages/adapter-utils/src");
   return place.replace(/\.js$/, "").replace(/(\.ts)?$/, ".ts");
 }
 

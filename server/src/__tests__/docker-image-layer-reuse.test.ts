@@ -136,10 +136,10 @@ it("checks that the managed plugin runtime loader resolves from the production i
   expect(server.dependencies?.tsx, "server must declare tsx as a runtime dependency").toBeTruthy();
 
   const root = JSON.parse(readFileSync(path.join(repoRoot, "package.json"), "utf8"));
-  expect(root.scripts.paperclipai).toMatch(/^node server\/node_modules\/tsx\/dist\/cli\.mjs /);
+  expect(root.scripts.penclip).toMatch(/^node server\/node_modules\/tsx\/dist\/cli\.mjs /);
 
   const appVerify = stageBody("production-app-verify");
-  expect(appVerify).toContain("scripts.paperclipai");
+  expect(appVerify).toContain("scripts.penclip");
   const app = appVerify.indexOf("--from=build /app /app");
   const postBuildRuns = instructions(appVerify.slice(app), "RUN");
   expect(
@@ -148,7 +148,7 @@ it("checks that the managed plugin runtime loader resolves from the production i
   ).toHaveLength(1);
   const check = postBuildRuns[0];
   expect(check, "the production-app-verify stage must resolve the managed plugin loader").toContain("resolveBundledPluginRuntimeLoader");
-  expect(check).toContain("scripts.paperclipai");
+  expect(check).toContain("scripts.penclip");
   expect(check).toContain("find /app -xtype l");
   expect(check).toContain("/out/paperclip-runner-build-inputs.json");
   expect(appVerify.indexOf("resolveBundledPluginRuntimeLoader")).toBeGreaterThan(app);

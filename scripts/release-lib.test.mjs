@@ -676,7 +676,7 @@ test("publish_package_to_npm falls back without provenance on nightly/canary aft
       result.calls.split("\n").filter((call) => call.startsWith("sleep ")),
       ["sleep 15", "sleep 30", "sleep 45"],
     );
-    assert.match(result.calls, /^npm view @paperclipai\/example@1\.2\.3 version$/m);
+    assert.match(result.calls, /^npm view @penclipai\/example@1\.2\.3 version$/m);
     assert.match(result.calls, /--provenance=false/);
   }
 });
@@ -694,7 +694,7 @@ test("publish_package_to_npm fails closed on beta/latest when transient tlog 5xx
       result.calls.split("\n").filter((call) => call.startsWith("sleep ")),
       ["sleep 15", "sleep 30", "sleep 45"],
     );
-    assert.match(result.calls, /^npm view @paperclipai\/example@1\.2\.3 version$/m);
+    assert.match(result.calls, /^npm view @penclipai\/example@1\.2\.3 version$/m);
     assert.doesNotMatch(result.calls, /--provenance=false/);
   }
 });
@@ -707,7 +707,7 @@ test("publish_package_to_npm hands off to duplicate tlog handling if a transient
     result.calls.split("\n").filter((call) => call.startsWith("sleep ")),
     ["sleep 15"],
   );
-  assert.match(result.calls, /^npm view @paperclipai\/example@1\.2\.3 version$/m);
+  assert.match(result.calls, /^npm view @penclipai\/example@1\.2\.3 version$/m);
   assert.match(
     result.calls,
     /^pnpm publish --no-git-checks --tag nightly --access public --provenance=false$/m,
@@ -752,7 +752,7 @@ test("publish_package_to_npm applies bounded provenance fallback to persistent t
       result.calls.split("\n").filter((call) => call.startsWith("sleep ")),
       ["sleep 15", "sleep 30", "sleep 45"],
     );
-    assert.match(result.calls, /^npm view @paperclipai\/example@1\.2\.3 version$/m);
+    assert.match(result.calls, /^npm view @penclipai\/example@1\.2\.3 version$/m);
     assert.match(result.calls, /--provenance=false/);
   }
 

@@ -530,10 +530,10 @@ describe("on-demand agent avatars", () => {
     const repoRoot = fileURLToPath(new URL("../../..", import.meta.url));
     const serverRoot = fileURLToPath(new URL("../..", import.meta.url));
     await symlink(path.join(repoRoot, "node_modules"), path.join(root, "node_modules"), "dir");
-    await mkdir(path.join(root, "server", "node_modules", "@paperclipai"), { recursive: true });
+    await mkdir(path.join(root, "server", "node_modules", "@penclipai"), { recursive: true });
     await symlink(
       path.join(repoRoot, "packages", "shared"),
-      path.join(root, "server", "node_modules", "@paperclipai", "shared"),
+      path.join(root, "server", "node_modules", "@penclipai", "shared"),
       "dir",
     );
     await symlink(

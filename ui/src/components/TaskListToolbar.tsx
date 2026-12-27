@@ -27,14 +27,14 @@ export function TaskListToolbar({ view, onViewChange, viewOptions = views, viewC
   filters: ComponentProps<typeof IssueFiltersPopover>;
 }) {
   const { t } = useTranslation();
-  const activeViewLabel = viewOptions.find(option => option.value === view)!.label;
+  const activeViewLabel = viewOptions.find(option => option.value === view)?.label ?? "";
   const expandLabel = allExpanded
     ? t("taskList.collapseAllTasks", { defaultValue: "Collapse all tasks" })
     : t("taskList.expandAllTasks", { defaultValue: "Expand all tasks" });
   return (
     <div data-canonical-toolbar="tasks" className="design-page-toolbar" role="toolbar" aria-label={t("taskList.controlsAria", { defaultValue: "Task list controls" })}>
       {viewControl !== undefined ? viewControl : view && onViewChange ? <DropdownMenu>
-        <DropdownMenuTrigger asChild><Button variant="outline" className="design-toolbar-button design-view-trigger" aria-label={`Task view: ${viewOptions.find(option => option.value === view)!.label}`}>{viewOptions.find(option => option.value === view)!.label}<ChevronDown aria-hidden /></Button></DropdownMenuTrigger>
+        <DropdownMenuTrigger asChild><Button variant="outline" className="design-toolbar-button design-view-trigger" aria-label={`Task view: ${activeViewLabel}`}>{activeViewLabel}<ChevronDown aria-hidden /></Button></DropdownMenuTrigger>
         <DropdownMenuContent collisionPadding={8} align="start" className="task-list-options" aria-label={t("taskList.viewsAria", { defaultValue: "Task views" })}>
           <DropdownMenuLabel asChild><FlyoutHeader className="task-list-options-heading">{t("taskList.views", { defaultValue: "Views" })}</FlyoutHeader></DropdownMenuLabel>
           <DropdownMenuRadioGroup asChild value={view} onValueChange={value => onViewChange(value as TaskListView)}><FlyoutOptions className="task-list-options-items">

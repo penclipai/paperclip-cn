@@ -795,8 +795,9 @@ export const MarkdownEditor = forwardRef<MarkdownEditorRef, MarkdownEditorProps>
   submitKey = "mod-enter",
   readOnly = false,
 }: MarkdownEditorProps, forwardedRef) {
+  const { t } = useTranslation();
   const lastExport = useRef<{ stored: string; prepared: string } | null>(null);
-  const effectiveAriaLabel = ariaLabel ?? translateInstant("markdownEditor.editableMarkdown");
+  const effectiveAriaLabel = ariaLabel ?? t("markdownEditor.editableMarkdown");
   const editorValue = useMemo(() => {
     const previous = lastExport.current;
     return previous?.stored === value ? previous.prepared : prepareMarkdownForEditor(value);

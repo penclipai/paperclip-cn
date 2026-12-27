@@ -18,8 +18,8 @@ function OverlayNotice({ title, onClose, failed = false }: Pick<DeferredOverlayP
     <DialogContent showCloseButton={false} aria-describedby={undefined}>
       <DialogTitle>
         {failed
-          ? t("overlay.couldNotOpen", { title, defaultValue: "Couldn't open {{title}}" })
-          : t("overlay.loading", { title, defaultValue: "Loading {{title}}…" })}
+          ? t("overlay.couldNotOpen", { title: title.toLowerCase(), defaultValue: "Couldn't open {{title}}" })
+          : t("overlay.loading", { title: title.toLowerCase(), defaultValue: "Loading {{title}}…" })}
       </DialogTitle>
       {failed
         ? <p className="text-sm text-muted-foreground">{t("overlay.reloadPrompt", { defaultValue: "Close this window to keep working. Reload the page before trying again." })}</p>

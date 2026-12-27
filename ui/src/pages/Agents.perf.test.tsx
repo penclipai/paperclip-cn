@@ -826,10 +826,10 @@ describe("Agents cache reuse and experimental gate", () => {
     const runnerRow = rows.find((row) => row.textContent?.includes("Runner"))!;
     expect(runnerRow.textContent).toContain("live");
     expect(runnerRow.textContent).not.toContain("running");
-    expect(runnerRow.textContent).toContain("2m ago");
+    expect(runnerRow.textContent).toContain("2 minutes ago");
     const pausedRow = rows.find((row) => row.textContent?.includes("Paused Bot"))!;
     expect(pausedRow.textContent).toContain("live");
-    expect(pausedRow.textContent).toContain("paused");
+    expect(pausedRow.textContent).toContain("Paused");
     localStorage.clear();
   });
 });

@@ -14,16 +14,18 @@ type CompanyUserRecord = Pick<CompanyMember, "principalId" | "status" | "user">
   | CompanyUserDirectoryEntry;
 
 function fallbackUserLabel(userId: string): string {
-  if (userId === "local-board") return translateInstant("Board");
+  if (userId === "local-board") return translateInstant("Local user");
   return userId.slice(0, 5);
 }
 
 function baseMemberLabel(member: Pick<CompanyUserRecord, "principalId" | "user">): string {
   const name = member.user?.name?.trim();
-  if (member.principalId === "local-board" && (!name || name === "Board")) {
-    return translateInstant("Board");
+  if (name) {
+    if (name === "Board" && member.principalId === "local-board") {
+      return translateInstant("Board");
+    }
+    return name;
   }
-  if (name) return name;
   const email = member.user?.email?.trim();
   if (email) return email;
   return fallbackUserLabel(member.principalId);

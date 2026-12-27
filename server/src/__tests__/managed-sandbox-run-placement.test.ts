@@ -22,8 +22,8 @@ import { prepareHeartbeatWorkspace } from "../services/heartbeat/workspace-prepa
 import { permittedWorkingFolderConfig, setManagedSandboxFloorSettings } from "../services/managed-sandbox-host-floor.js";
 import { resolveDefaultAgentWorkspaceDir } from "../home-paths.js";
 
-const OUTBOUND = ["http", "openclaw_gateway", "hermes_gateway", "cursor_cloud", "headless"];
-const HOST = ["process", "acpx_local", "hermes_local", "unknown_adapter"];
+const OUTBOUND = ["http", "openclaw_gateway", "cursor_cloud", "headless"];
+const HOST = ["process", "acpx_local", "unknown_adapter"];
 const REFUSED = { status: 422, details: { code: "managed_sandbox_requires_remote_execution_target" } };
 
 const ENVIRONMENTS = {
@@ -157,7 +157,7 @@ describe("adapterStartsNoHostProcess", () => {
   it("is declared only by sources that use no process helper", async () => {
     const repository = path.resolve(import.meta.dirname, "../../..");
     const roots = ["server/src/adapters/http", "packages/adapters/openclaw-gateway/src/server",
-      "packages/adapters/hermes/src/gateway/server", "packages/adapters/cursor-cloud/src/server"];
+      "packages/adapters/cursor-cloud/src/server"];
     for (const root of roots) {
       const files = (await readdir(path.join(repository, root))).filter((file) => file.endsWith(".ts") && !file.endsWith(".test.ts"));
       expect(files.length, root).toBeGreaterThan(0);
@@ -437,7 +437,7 @@ describe("saved working folder of a managed sandbox run", () => {
       const source = await readFile(path.join(adapters, name, "src/server/execute.ts"), "utf8").catch(() => "");
       if (source.includes("useConfiguredInsteadOfAgentHome")) found.push(name);
     }
-    expect(found.sort()).toEqual(["claude-local", "codex-local", "cursor-local", "gemini-local", "grok-local", "kimi-local", "opencode-local", "pi-local"]);
+    expect(found.sort()).toEqual(["claude-local", "codebuddy-local", "codex-local", "cursor-local", "gemini-local", "grok-local", "kimi-local", "opencode-local", "pi-local", "qwen-local"]);
   });
 
   it("keeps a permitted folder, hands on only the checked path, and drops the rest", async () => {

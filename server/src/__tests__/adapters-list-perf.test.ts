@@ -8,12 +8,13 @@ import type { RunnerTarget } from "../services/agent-runner-selection.js";
 
 const mockWaitForExternalAdapters = vi.hoisted(() => vi.fn<() => Promise<void>>());
 const mockAdapterPluginStore = vi.hoisted(() => ({
-  listAdapterPlugins: vi.fn(),
+  listAdapterPlugins: vi.fn(() => []),
   addAdapterPlugin: vi.fn(),
   removeAdapterPlugin: vi.fn(),
   getAdapterPluginByType: vi.fn(),
   getAdapterPluginsDir: vi.fn(),
-  getDisabledAdapterTypes: vi.fn(),
+  getDisabledAdapterTypes: vi.fn(() => []),
+  getPausedAdapterOverrides: vi.fn(() => []),
   setAdapterDisabled: vi.fn(),
 }));
 
@@ -200,7 +201,7 @@ describe("GET /api/adapters performance and caching", () => {
     disabledDeferred.resolve(["codex_local"]);
 
     const response = await pendingResponse;
-    expect(response.status).toBe(200);
+    expect(response.status, JSON.stringify(response.body)).toBe(200);
     const codex = (response.body as Array<{ type: string; disabled: boolean }>).find(
       (entry) => entry.type === "codex_local",
     );

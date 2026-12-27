@@ -885,9 +885,9 @@ export function TaskChatComposer({
     ?? assigneeAgentName
     ?? t("Unassigned", { defaultValue: "Unassigned" });
   const assigneeName =
-    selectedAssignee == null
-      ? t("taskChatComposer.defaultAgentName", { defaultValue: "the agent" })
-      : assigneeLabel;
+    selectedAssignee?.label
+    ?? assigneeAgentName
+    ?? t("taskChatComposer.defaultAgentName", { defaultValue: "the agent" });
   const effectivePlaceholder = queuedEdit
     ? t("Edit queued message…")
     : (placeholder ?? modePlaceholder(pendingMode, assigneeName, mobile, t));

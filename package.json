@@ -115,7 +115,7 @@
     "smoke:desktop:acceptance:full": "node packages/desktop-electron/scripts/smoke/desktop-acceptance.mjs --scope full",
     "test:upstream-merge-harness": "node scripts/upstream-merge-harness.mjs",
     "test:windows-compat": "pnpm exec vitest run cli/src/__tests__/worktree.test.ts cli/src/__tests__/home-paths.test.ts server/src/__tests__/home-paths.test.ts server/src/__tests__/paperclip-skill-utils.test.ts server/src/__tests__/local-service-supervisor.test.ts server/src/__tests__/npm-command.test.ts server/src/__tests__/adapter-plugin-loader.test.ts && pnpm --filter @penclipai/desktop-electron test:run",
-    "penclip": "node cli/node_modules/tsx/dist/cli.mjs cli/src/index.ts"
+    "penclip": "node server/node_modules/tsx/dist/cli.mjs cli/src/index.ts"
   },
   "devDependencies": {
     "@playwright/test": "^1.62.1",

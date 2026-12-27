@@ -1084,6 +1084,11 @@
     "zh-CN": "本地路径",
     "reviewedEnglishHash": "e335847f885ededb491cd84ae6511aca468c9be1c6078836a0e6f9466936e556"
   },
+  "Local user": {
+    "en": "Local user",
+    "zh-CN": "本地用户",
+    "reviewedEnglishHash": "832b508b1f614d342e26b278a3310078f2ff45b4db988fd9cf46df5f7ad67a30"
+  },
   "Local workspace board": {
     "en": "Local workspace board",
     "zh-CN": "本地工作区看板",

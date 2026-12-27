@@ -55,8 +55,11 @@ const RUN_CAP_WINDOW_OPTIONS: BudgetWindowKind[] = [
 ];
 
 function windowLabel(windowKind: BudgetPolicySummary["windowKind"], metric: BudgetPolicySummary["metric"]) {
+  if (metric !== "attempted_runs") {
+    return windowKind === "lifetime" ? translateInstant("Lifetime budget") : translateInstant("Monthly UTC budget");
+  }
   const prefix = WINDOW_LABELS[windowKind] ?? "Monthly UTC";
-  return metric === "attempted_runs" ? `${prefix} attempted-run cap` : `${prefix} budget`;
+  return `${prefix} attempted-run cap`;
 }
 
 function formatRunCount(value: number) {
@@ -68,7 +71,7 @@ function policyIndicator({ status, paused, metric }: BudgetPolicySummary) {
     const hard = status === "hard_stop";
     const warning = status === "warning";
     return {
-      label: paused ? "Paused" : warning ? "Warning" : hard ? "Hard stop" : "Healthy",
+      label: paused ? translateInstant("Paused") : warning ? translateInstant("Warning") : hard ? translateInstant("Hard stop") : translateInstant("Healthy"),
       icon: hard ? ShieldAlert : warning ? AlertTriangle : metric === "attempted_runs" ? Clock : Wallet,
       text: hard ? "text-red-700 dark:text-red-300" : warning ? "text-amber-800 dark:text-amber-200" : "text-muted-foreground",
       surface: hard ? "text-red-700 dark:text-red-300 border-red-500/30 bg-red-500/10"
@@ -77,12 +80,12 @@ function policyIndicator({ status, paused, metric }: BudgetPolicySummary) {
     };
   }
   if (status === "hard_stop") {
-    return { label: paused ? "Paused" : "Hard stop", icon: ShieldAlert, text: "text-destructive", surface: "border-destructive/30 bg-danger-surface" };
+    return { label: paused ? translateInstant("Paused") : translateInstant("Hard stop"), icon: ShieldAlert, text: "text-destructive", surface: "border-destructive/30 bg-danger-surface" };
   }
   if (paused || status === "warning") {
-    return { label: paused ? "Paused" : "Warning", icon: paused ? PauseCircle : AlertTriangle, text: "text-warning", surface: "border-warning/30 bg-warning-surface" };
+    return { label: paused ? translateInstant("Paused") : translateInstant("Warning"), icon: paused ? PauseCircle : AlertTriangle, text: "text-warning", surface: "border-warning/30 bg-warning-surface" };
   }
-  return { label: "Healthy", icon: metric === "attempted_runs" ? Clock : Wallet, text: "text-success", surface: "border-success/30 bg-success-surface" };
+  return { label: translateInstant("Healthy"), icon: metric === "attempted_runs" ? Clock : Wallet, text: "text-success", surface: "border-success/30 bg-success-surface" };
 }
 
 export function BudgetPolicyCard({
@@ -155,7 +158,7 @@ export function BudgetPolicyCard({
     <div className="grid gap-6 sm:grid-cols-2">
       <div>
         <div className="text-(length:--text-micro) uppercase tracking-(--tracking-caps) text-muted-foreground">
-          {isRunCap ? `Attempted starts (${WINDOW_SHORT_LABELS[summary.windowKind]})` : "Observed"}
+          {isRunCap ? `Attempted starts (${WINDOW_SHORT_LABELS[summary.windowKind]})` : translateInstant("Observed")}
         </div>
         <div className="mt-2 text-xl font-semibold tabular-nums">{formatAmount(summary.observedAmount)}</div>
         <div className="mt-1 text-xs text-muted-foreground">
@@ -166,13 +169,17 @@ export function BudgetPolicyCard({
       </div>
       <div>
         <div className="text-(length:--text-micro) uppercase tracking-(--tracking-caps) text-muted-foreground">
-          {isRunCap ? "Hard cap" : "Budget"}
+          {isRunCap ? "Hard cap" : translateInstant("Budget")}
         </div>
         <div className="mt-2 text-xl font-semibold tabular-nums">
           {summary.amount > 0 ? formatAmount(summary.amount) : translateInstant("Disabled")}
         </div>
         <div className="mt-1 text-xs text-muted-foreground">
-          Soft alert at {summary.warnPercent}%{isRunCap ? " · Pre-lease enforced" : ""}{summary.paused && summary.pauseReason ? ` · ${summary.pauseReason} pause` : ""}
+          {isRunCap
+            ? `Soft alert at ${summary.warnPercent}% · Pre-lease enforced${summary.paused && summary.pauseReason ? ` · ${summary.pauseReason} pause` : ""}`
+            : summary.paused && summary.pauseReason
+              ? translateInstant("Soft alert at {{percent}}% · {{reason}} pause", { percent: summary.warnPercent, reason: summary.pauseReason })
+              : translateInstant("Soft alert at {{percent}}%", { percent: summary.warnPercent })}
         </div>
       </div>
     </div>
@@ -180,7 +187,7 @@ export function BudgetPolicyCard({
     <div className="grid gap-3 sm:grid-cols-2">
       <div className={`rounded-xl border border-border/70 ${uiStyle("bg-black/[0.18]", "bg-muted")} px-4 py-3`}>
         <div className="text-(length:--text-micro) uppercase tracking-(--tracking-caps) text-muted-foreground">
-          {isRunCap ? `Attempted starts (${WINDOW_SHORT_LABELS[summary.windowKind]})` : "Observed"}
+          {isRunCap ? `Attempted starts (${WINDOW_SHORT_LABELS[summary.windowKind]})` : translateInstant("Observed")}
         </div>
         <div className="mt-2 text-xl font-semibold tabular-nums">{formatAmount(summary.observedAmount)}</div>
         <div className="mt-1 text-xs text-muted-foreground">
@@ -191,13 +198,17 @@ export function BudgetPolicyCard({
       </div>
       <div className={`rounded-xl border border-border/70 ${uiStyle("bg-black/[0.18]", "bg-muted")} px-4 py-3`}>
         <div className="text-(length:--text-micro) uppercase tracking-(--tracking-caps) text-muted-foreground">
-          {isRunCap ? "Hard cap" : "Budget"}
+          {isRunCap ? "Hard cap" : translateInstant("Budget")}
         </div>
         <div className="mt-2 text-xl font-semibold tabular-nums">
           {summary.amount > 0 ? formatAmount(summary.amount) : translateInstant("Disabled")}
         </div>
         <div className="mt-1 text-xs text-muted-foreground">
-          Soft alert at {summary.warnPercent}%{isRunCap ? " · Pre-lease enforced" : ""}{summary.paused && summary.pauseReason ? ` · ${summary.pauseReason} pause` : ""}
+          {isRunCap
+            ? `Soft alert at ${summary.warnPercent}% · Pre-lease enforced${summary.paused && summary.pauseReason ? ` · ${summary.pauseReason} pause` : ""}`
+            : summary.paused && summary.pauseReason
+              ? translateInstant("Soft alert at {{percent}}% · {{reason}} pause", { percent: summary.warnPercent, reason: summary.pauseReason })
+              : translateInstant("Soft alert at {{percent}}%", { percent: summary.warnPercent })}
         </div>
       </div>
     </div>
@@ -285,7 +296,7 @@ export function BudgetPolicyCard({
       <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
         <div className="min-w-0 flex-1">
           <label className="text-(length:--text-micro) uppercase tracking-(--tracking-caps) text-muted-foreground">
-            {isRunCap ? "Max attempted runs" : "Budget (USD)"}
+            {isRunCap ? "Max attempted runs" : translateInstant("Budget (USD)")}
           </label>
           <Input
             value={draftBudget}
@@ -302,14 +313,14 @@ export function BudgetPolicyCard({
           disabled={!canSave || isSaving || parsedDraft === null}
         >
           {isSaving
-            ? "Saving..."
+            ? translateInstant("Saving...")
             : isRunCap
               ? summary.amount > 0
                 ? "Update cap"
                 : "Set cap"
               : summary.amount > 0
-                ? "Update budget"
-                : "Set budget"}
+                ? translateInstant("Update budget")
+                : translateInstant("Set budget")}
         </Button>
       </div>
     </div>
