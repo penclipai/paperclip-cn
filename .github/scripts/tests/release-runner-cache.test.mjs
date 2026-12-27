@@ -70,7 +70,7 @@ test("parallel lanes cover check:all exactly once and never bypass verification"
   assert.equal(verifyIf, "steps.lane_scope.outputs.run == 'true' && !startsWith(matrix.lane, 'server-integration') && matrix.vitest_lane == ''");
   const vitestStep = runner.split("      - name: Run Paperclip Runner package Vitest lane\n")[1].split("      - name:")[0];
   assert.match(vitestStep, /RUNNER_VITEST_LANE: \$\{\{ matrix.vitest_lane \}\}/);
-  assert.match(vitestStep, /pnpm --filter @paperclipai\/paperclip-runner test:typescript:vitest "--package-lane=\$RUNNER_VITEST_LANE"/);
+  assert.match(vitestStep, /pnpm --filter @penclipai\/paperclip-runner test:typescript:vitest "--package-lane=\$RUNNER_VITEST_LANE"/);
   const vitestIf = vitestStep.match(/^\s*if: \$\{\{ (.+) \}\}$/m)?.[1];
   assert.equal(vitestIf, "steps.lane_scope.outputs.run == 'true' && matrix.vitest_lane != ''");
   const serverStep = runner.split("      - name: Run native server integration suites\n")[1].split("      - name:")[0];

@@ -5,7 +5,7 @@ import { reportSourceVerification } from "./source-verification-status.mjs";
 const sha = "a".repeat(40);
 function fixture({ outcome = "success", deferred = false, pending = false, moved = false, unreadable = false, checks = [] } = {}) {
   const writes = [], run = { id: 12, workflow_id: 10, path: ".github/workflows/cloud-readiness.yml", run_attempt: 2,
-    repository: { full_name: "paperclipai/paperclip" }, head_repository: { full_name: "paperclipai/paperclip" },
+    repository: { full_name: "penclipai/paperclip-cn" }, head_repository: { full_name: "penclipai/paperclip-cn" },
     head_sha: sha, head_branch: "master", event: "push", status: pending ? "in_progress" : "completed", conclusion: "success" };
   let refs = 0;
   return { writes, write: async (...args) => writes.push(args), api: async path => {

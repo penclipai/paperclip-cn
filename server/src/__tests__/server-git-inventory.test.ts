@@ -88,7 +88,22 @@ const REPORTS_THE_ERROR: Record<string, number> = {
 type Syntax = { type: string; start: number; end: number; name?: string; id?: Syntax | null; init?: Syntax | null; body?: Syntax | null; local?: Syntax; block?: Syntax; handler?: Syntax | null; callee?: Syntax; object?: Syntax; property?: Syntax; arguments?: Syntax[]; param?: Syntax | null; params?: Syntax[]; argument?: Syntax | null; specifiers?: Syntax[]; imported?: Syntax; source?: Syntax; key?: Syntax; value?: unknown };
 const isSyntax = (value: unknown): value is Syntax => typeof value === "object" && value !== null && typeof (value as Syntax).type === "string";
 const partsOf = (syntax: Syntax) => Object.values(syntax).flatMap((value) => Array.isArray(value) ? value : [value]).filter(isSyntax);
-const everyPart = (syntax: Syntax): Syntax[] => [syntax, ...partsOf(syntax).flatMap(everyPart)];
+const everyPart = (syntax: Syntax): Syntax[] => {
+  const result: Syntax[] = [];
+  const stack: Syntax[] = [syntax];
+  while (stack.length > 0) {
+    const node = stack.pop()!;
+    result.push(node);
+    for (const value of Object.values(node)) {
+      if (Array.isArray(value)) {
+        for (const item of value) if (isSyntax(item)) stack.push(item);
+      } else if (isSyntax(value)) {
+        stack.push(value);
+      }
+    }
+  }
+  return result;
+};
 
 function fileOf(file: string, source: string): string {
   const place = source.startsWith(".") ? path.posix.join(path.posix.dirname(file), source) : source.replace(/^@(?:penclipai|paperclipai)\/adapter-utils/, "packages/adapter-utils/src");

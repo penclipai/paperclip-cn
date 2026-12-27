@@ -458,7 +458,10 @@ async function readManagedCheckoutOrigin(cwd: string): Promise<string | null> {
   if (!(await fs.stat(path.join(cwd, ".git")).catch(() => null))) return null;
   return serverGit(["-C", cwd, "remote", "get-url", "origin"], { timeout: 10_000 })
     .then((result) => result.stdout.trim())
-    .catch(ifGitFails(() => null));
+    .catch((error: unknown) => {
+      if (error instanceof RepositoryUnreadableError) return null;
+      return ifGitFails(() => null)(error);
+    });
 }
 
 /**
@@ -487,21 +490,19 @@ export async function ensureManagedProjectWorkspace(input: {
   });
   let cwd = defaultCwd;
   const folderForAddress = () => `${defaultCwd}-${createHash("sha256").update(input.repoUrl!).digest("hex").slice(0, 12)}`;
-  if (input.repoUrl) {
+  const legacyRepoName = deriveLegacyWindowsDriveRepoName(input.repoUrl);
+  if (input.repoUrl && legacyRepoName) {
     const defaultOrigin = await readManagedCheckoutOrigin(defaultCwd);
     if (defaultOrigin !== input.repoUrl) {
-      const legacyRepoName = deriveLegacyWindowsDriveRepoName(input.repoUrl);
-      const legacyCwd = legacyRepoName
-        ? resolveManagedProjectWorkspaceDir({
-          companyId: input.companyId,
-          projectId: input.projectId,
-          repoName: legacyRepoName,
-        })
-        : null;
-      const legacyOrigin = legacyCwd && legacyCwd !== defaultCwd
+      const legacyCwd = resolveManagedProjectWorkspaceDir({
+        companyId: input.companyId,
+        projectId: input.projectId,
+        repoName: legacyRepoName,
+      });
+      const legacyOrigin = legacyCwd !== defaultCwd
         ? await readManagedCheckoutOrigin(legacyCwd)
         : null;
-      if (legacyCwd && legacyOrigin === input.repoUrl) {
+      if (legacyOrigin === input.repoUrl) {
         cwd = legacyCwd;
       }
     }

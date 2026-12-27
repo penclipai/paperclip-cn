@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { pathToFileURL } from "node:url";
 import { createActionsReader, readSourceVerification, SourceVerificationDeferred, SourceVerificationFailed } from "../cloud-source-verification.mjs";
 
-const repository = "paperclipai/paperclip";
+const repository = "penclipai/paperclip-cn";
 const name = "Core source verification";
 const externalId = "core-source-verification-monitor-v1";
 
@@ -58,7 +58,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     assert.ok(token, "Checks write access is required");
     const api = createActionsReader({ token, tokenSource: "github.token" });
     const write = async (method, path, body) => {
-      assert.ok(["POST", "PATCH"].includes(method) && /^\/repos\/paperclipai\/paperclip\/check-runs(?:\/\d+)?$/.test(path));
+      assert.ok(["POST", "PATCH"].includes(method) && /^\/repos\/penclipai\/paperclip-cn\/check-runs(?:\/\d+)?$/.test(path));
       const response = await fetch(`https://api.github.com${path}`, { method, redirect: "error",
         headers: { Authorization: `Bearer ${token}`, Accept: "application/vnd.github+json", "Content-Type": "application/json" },
         body: JSON.stringify(body), signal: AbortSignal.timeout(30_000) });

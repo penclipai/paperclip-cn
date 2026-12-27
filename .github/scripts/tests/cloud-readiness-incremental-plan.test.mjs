@@ -18,7 +18,7 @@ import {
 } from "../../../scripts/cloud-merge-group-receipt.mjs";
 
 const sha = "a".repeat(40);
-const repository = { id: 1170821064, full_name: "paperclipai/paperclip" };
+const repository = { id: 1192887762, full_name: "penclipai/paperclip-cn" };
 
 describe("planIncrementalReleaseVerify", () => {
   const repoRoot = fileURLToPath(new URL("../../..", import.meta.url));
