@@ -190,8 +190,8 @@ globalThis.fetch = async (url, init) => {
       workflow_runs: [{
         id: 50, workflow_id: 1, path: ".github/workflows/cloud-readiness.yml",
         head_sha: sha, head_branch: "master", event: "push", run_attempt: 1, status: "in_progress",
-        repository: { id: 1170821064, full_name: "paperclipai/paperclip" },
-        head_repository: { id: 1170821064, full_name: "paperclipai/paperclip" },
+        repository: { id: 1192887762, full_name: "penclipai/paperclip-cn" },
+        head_repository: { id: 1192887762, full_name: "penclipai/paperclip-cn" },
       }],
     });
     if (path.endsWith("/actions/runs/50/attempts/1/jobs")) return Response.json({
@@ -199,21 +199,21 @@ globalThis.fetch = async (url, init) => {
       jobs: [{
         id: 501, name: "ci / verify", status: "completed", conclusion: "failure",
         head_sha: sha, run_id: 50, run_attempt: 1,
-        html_url: "https://github.com/paperclipai/paperclip/actions/runs/50/job/501",
+        html_url: "https://github.com/penclipai/paperclip-cn/actions/runs/50/job/501",
       }],
     });
     if (path.endsWith("/actions/runs/50")) return Response.json({
       id: 50, workflow_id: 1, path: ".github/workflows/cloud-readiness.yml",
       head_sha: sha, head_branch: "master", event: "push", run_attempt: 1, status: "in_progress",
-      repository: { id: 1170821064, full_name: "paperclipai/paperclip" },
-      head_repository: { id: 1170821064, full_name: "paperclipai/paperclip" },
+      repository: { id: 1192887762, full_name: "penclipai/paperclip-cn" },
+      head_repository: { id: 1192887762, full_name: "penclipai/paperclip-cn" },
     });
     if (path.endsWith("/check-runs/501/annotations")) return Response.json([{ message: "Test assertion failed" }]);
     if (path.endsWith("/actions/runs/10")) return Response.json({
       id: 10, run_attempt: 1, head_sha: sha, head_branch: "master", event: "push",
       path: ".github/workflows/docker.yml", status: "in_progress",
-      repository: { id: 1170821064, full_name: "paperclipai/paperclip" },
-      head_repository: { id: 1170821064, full_name: "paperclipai/paperclip" },
+      repository: { id: 1192887762, full_name: "penclipai/paperclip-cn" },
+      head_repository: { id: 1192887762, full_name: "penclipai/paperclip-cn" },
     });
   }
   if (method === "POST" && (path.endsWith("/actions/runs/50/cancel") || path.endsWith("/actions/runs/10/cancel"))) {
@@ -221,7 +221,7 @@ globalThis.fetch = async (url, init) => {
   }
   return new Response("unexpected " + method + " " + path, { status: 500 });
 };`);
-    const result = spawnSync(process.execPath, ["--import", mock, new URL("./watch-release-source.mjs", import.meta.url).pathname], {
+    const result = spawnSync(process.execPath, ["--import", pathToFileURL(mock).href, fileURLToPath(new URL("./watch-release-source.mjs", import.meta.url))], {
       encoding: "utf8",
       timeout: 5000,
       env: {
@@ -229,7 +229,7 @@ globalThis.fetch = async (url, init) => {
         GITHUB_TOKEN: "job-write-token",
         GITHUB_READ_TOKEN: "app-read-token",
         GITHUB_TOKEN_SOURCE: "release-ci-reader",
-        GITHUB_REPOSITORY: "paperclipai/paperclip",
+        GITHUB_REPOSITORY: "penclipai/paperclip-cn",
         GITHUB_REF: "refs/heads/master",
         GITHUB_SHA: sha,
         GITHUB_RUN_ID: "10",
