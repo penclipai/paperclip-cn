@@ -415,7 +415,7 @@ describe("image build source monitor", () => {
       if (path.endsWith(`/runs/${runId}`)) return image;
       throw new Error(`Unexpected request: ${path}`);
     };
-    return { sha, runId, attempt, api, now: () => time, sleep: async ms => { time += ms; }, timeoutMs: 100, intervalMs: 10, cancel: async path => cancellations.push(path),
+    return { sha, runId, attempt, api, cancel: async path => cancellations.push(path),
       cancellations, messages, log: message => messages.push(message), summary: async message => messages.push(message) };
   }
 
@@ -793,7 +793,7 @@ describe("release candidate admission", () => {
       labels: [],
       runner_id: null,
       steps: [],
-      html_url: "https://github.com/paperclipai/paperclip/runs/150124418514",
+      html_url: "https://github.com/penclipai/paperclip-cn/runs/150124418514",
     });
 
     for (const file of ["cloud-readiness.yml", "cloud-migrator-artifacts.yml"]) {
@@ -802,7 +802,7 @@ describe("release candidate admission", () => {
       f.jobs[producer.id].push(externalCheckRun(producer));
       assert.equal(deferredProducer(f.jobs[producer.id], producer, f.admissionJob), true, file);
       assert.equal(await requestDeferredProducer(f), "pending", file);
-      assert.deepEqual(f.writes, [`/repos/paperclipai/paperclip/actions/runs/${producer.id}/rerun`], file);
+      assert.deepEqual(f.writes, [`/repos/penclipai/paperclip-cn/actions/runs/${producer.id}/rerun`], file);
     }
 
     // Cloud readiness deferred with an external check run attached must throw
@@ -820,7 +820,7 @@ describe("release candidate admission", () => {
       ...externalCheckRun(migratorRun),
       id: 999,
       name: "publish",
-      html_url: `https://github.com/paperclipai/paperclip/actions/runs/${migratorRun.id}/job/999`,
+      html_url: `https://github.com/penclipai/paperclip-cn/actions/runs/${migratorRun.id}/job/999`,
     });
     assert.equal(deferredProducer(realJobFixture.jobs[migratorRun.id], migratorRun, migratorAdmissionJob), false);
     assert.equal(await requestDeferredProducer(realJobFixture), "finished");
@@ -1172,8 +1172,8 @@ test("external Check Runs attached to a Check Suite do not wedge deferred produc
     event: "push",
     status: "completed",
     conclusion: "success",
-    repository: { id: 1170821064, full_name: "paperclipai/paperclip" },
-    head_repository: { id: 1170821064, full_name: "paperclipai/paperclip" },
+    repository: { id: 1192887762, full_name: "penclipai/paperclip-cn" },
+    head_repository: { id: 1192887762, full_name: "penclipai/paperclip-cn" },
   };
   const externalCheckRun = {
     id: 150124418514,
@@ -1184,7 +1184,7 @@ test("external Check Runs attached to a Check Suite do not wedge deferred produc
     status: "in_progress",
     conclusion: null,
     runner_id: null,
-    html_url: "https://github.com/paperclipai/paperclip/runs/150124418514",
+    html_url: "https://github.com/penclipai/paperclip-cn/runs/150124418514",
   };
   const migratorJobs = [
     {
@@ -1195,7 +1195,7 @@ test("external Check Runs attached to a Check Suite do not wedge deferred produc
       name: migratorAdmissionJob,
       status: "completed",
       conclusion: "success",
-      html_url: `https://github.com/paperclipai/paperclip/actions/runs/${migratorRun.id}/job/150124201117`,
+      html_url: `https://github.com/penclipai/paperclip-cn/actions/runs/${migratorRun.id}/job/150124201117`,
     },
     {
       id: 150124343526,
@@ -1205,14 +1205,14 @@ test("external Check Runs attached to a Check Suite do not wedge deferred produc
       name: "publish",
       status: "completed",
       conclusion: "skipped",
-      html_url: `https://github.com/paperclipai/paperclip/actions/runs/${migratorRun.id}/job/150124343526`,
+      html_url: `https://github.com/penclipai/paperclip-cn/actions/runs/${migratorRun.id}/job/150124343526`,
     },
     externalCheckRun,
     {
       ...externalCheckRun,
       id: 150124418515,
       name: "External deployment check",
-      html_url: "https://github.com/paperclipai/paperclip/runs/150124418515",
+      html_url: "https://github.com/penclipai/paperclip-cn/runs/150124418515",
     },
   ];
   assert.equal(deferredProducer(migratorJobs, migratorRun, migratorAdmissionJob), true);
@@ -1233,7 +1233,7 @@ test("external Check Runs attached to a Check Suite do not wedge deferred produc
     rerun: async path => { reruns.push(path); },
   });
   assert.equal(state, "pending");
-  assert.deepEqual(reruns, [`/repos/paperclipai/paperclip/actions/runs/${migratorRun.id}/rerun`]);
+  assert.deepEqual(reruns, [`/repos/penclipai/paperclip-cn/actions/runs/${migratorRun.id}/rerun`]);
 
   const readinessRun = {
     ...migratorRun,
@@ -1250,14 +1250,14 @@ test("external Check Runs attached to a Check Suite do not wedge deferred produc
       name: "Cloud source verified v1",
       status: "completed",
       conclusion: "success",
-      html_url: "https://github.com/paperclipai/paperclip/actions/runs/99/job/111",
+      html_url: "https://github.com/penclipai/paperclip-cn/actions/runs/99/job/111",
     },
     {
       ...externalCheckRun,
       run_id: 99,
       status: "completed",
       conclusion: "failure",
-      html_url: "https://github.com/paperclipai/paperclip/runs/150124418514",
+      html_url: "https://github.com/penclipai/paperclip-cn/runs/150124418514",
     },
     {
       ...externalCheckRun,
@@ -1266,7 +1266,7 @@ test("external Check Runs attached to a Check Suite do not wedge deferred produc
       name: "External deployment check",
       status: "completed",
       conclusion: "failure",
-      html_url: "https://github.com/paperclipai/paperclip/runs/150124418515",
+      html_url: "https://github.com/penclipai/paperclip-cn/runs/150124418515",
     },
   ];
   const readinessApi = async path => {

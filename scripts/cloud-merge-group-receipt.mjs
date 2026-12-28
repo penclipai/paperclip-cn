@@ -12,8 +12,8 @@ import {
   SourceVerificationFailed,
 } from "./cloud-source-verification.mjs";
 
-const repository = "paperclipai/paperclip";
-const repositoryId = 1170821064;
+const repository = "penclipai/paperclip-cn";
+const repositoryId = 1192887762;
 export const mergeQueueWorkflowFile = "merge-queue-checks.yml";
 export const mergeQueueWorkflowPath = `.github/workflows/${mergeQueueWorkflowFile}`;
 export const prWorkflowFile = "pr.yml";

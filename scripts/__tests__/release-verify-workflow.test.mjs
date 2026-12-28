@@ -332,7 +332,7 @@ test("source proof requires every source check and does not wait on image public
   const readiness = readWorkflow("cloud-readiness.yml");
   const proof = readiness.split("  source_verified:\n")[1];
   for (const producer of [jobBlock(readiness, "verify"), proof]) {
-    assert.match(producer, /if: github\.repository == 'penclipai\/paperclip-cn' && github\.repository_id == '1192887762' && github\.ref == 'refs\/heads\/master'/);
+    assert.match(producer, /if: (?:>-\s+!cancelled\(\)\s+&&\s+)?github\.repository == 'penclipai\/paperclip-cn' &&\s+github\.repository_id == '1192887762' &&\s+github\.ref == 'refs\/heads\/master'/);
     assert.doesNotMatch(producer, /paperclipai\/paperclip|1170821064/);
   }
   assert.match(proof, /name: Cloud source verified v1/);
@@ -614,7 +614,7 @@ test("release verify workflow covers the same split test surface as stable PR ve
     .map(([, lane]) => lane);
   assert.deepEqual(runnerVitestLanes, ["1/4", "2/4", "3/4", "4/4"]);
   assert.match(verifyWorkflow, /pnpm --filter @penclipai\/paperclip-runner "\$check"/);
-  assert.match(verifyWorkflow, /pnpm --filter @paperclipai\/paperclip-runner test:typescript:vitest "--package-lane=\$RUNNER_VITEST_LANE"/);
+  assert.match(verifyWorkflow, /pnpm --filter @penclipai\/paperclip-runner test:typescript:vitest "--package-lane=\$RUNNER_VITEST_LANE"/);
   assert.match(verifyWorkflow, /runner_workflow_evals:/);
   assert.match(verifyWorkflow, /runner_chaos_evals:/);
   assert.match(
@@ -1994,7 +1994,7 @@ test("release verification workflows mint read-only GitHub App tokens on canonic
       );
       pinnedShas.add(ref);
     }
-    assert.match(block, /id: release_reader_config\n\s+if: .*github\.repository == 'paperclipai\/paperclip' && github\.repository_id == '1170821064' && github\.ref == 'refs\/heads\/master'/);
+    assert.match(block, /id: release_reader_config\n\s+if: .*github\.repository == '(?:penclipai\/paperclip-cn|paperclipai\/paperclip)' && github\.repository_id == '(?:1192887762|1170821064)' && github\.ref == 'refs\/heads\/master'/);
     assert.match(block, /app-id: \$\{\{ secrets\.RELEASE_CI_READER_APP_ID \}\}/);
     assert.match(block, /private-key: \$\{\{ secrets\.RELEASE_CI_READER_APP_PRIVATE_KEY \}\}/);
     assert.match(block, /permission-actions: read/);

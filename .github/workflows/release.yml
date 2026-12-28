@@ -343,7 +343,7 @@ jobs:
           node-version: 24
       - name: Check release CI reader app credentials
         id: release_reader_config
-        if: github.repository == 'paperclipai/paperclip' && github.repository_id == '1170821064' && github.ref == 'refs/heads/master'
+        if: github.repository == 'penclipai/paperclip-cn' && github.repository_id == '1192887762' && github.ref == 'refs/heads/master'
         env:
           APP_ID: ${{ secrets.RELEASE_CI_READER_APP_ID }}
           PRIVATE_KEY: ${{ secrets.RELEASE_CI_READER_APP_PRIVATE_KEY }}

@@ -16,7 +16,7 @@ import {
 } from "./cloud-merge-group-receipt.mjs";
 
 const sha = "a".repeat(40);
-const repository = { id: 1170821064, full_name: "paperclipai/paperclip" };
+const repository = { id: 1192887762, full_name: "penclipai/paperclip-cn" };
 const workflow = { id: 555, path: mergeQueueWorkflowPath };
 
 function baseRun(overrides = {}) {
@@ -46,7 +46,7 @@ function job(run, name, overrides = {}) {
     name,
     status: "completed",
     conclusion: "success",
-    html_url: `https://github.com/paperclipai/paperclip/actions/runs/${run.id}/job/${id}`,
+    html_url: `https://github.com/penclipai/paperclip-cn/actions/runs/${run.id}/job/${id}`,
     labels: ["runs-on/fleet=paperclip-public-pr-x64"],
     runner_id: 42,
     steps: [{ name: "Run", status: "completed", conclusion: "success" }],
@@ -122,7 +122,7 @@ describe("readMergeGroupVerification", () => {
           labels: [],
           runner_id: null,
           steps: [],
-          html_url: "https://github.com/paperclipai/paperclip/runs/9999",
+          html_url: "https://github.com/penclipai/paperclip-cn/runs/9999",
         },
       ],
     });
@@ -224,7 +224,7 @@ describe("cloud-merge-group-receipt CLI", () => {
     try {
       const preload = join(root, "fixture.mjs");
       const installFixture = (verified, apiFail) => {
-        const repo = { id: 1170821064, full_name: "paperclipai/paperclip" };
+        const repo = { id: 1192887762, full_name: "penclipai/paperclip-cn" };
         const run = {
           id: 9001, workflow_id: 555, path: ".github/workflows/merge-queue-checks.yml",
           head_sha: "a".repeat(40), head_branch: "gh-readonly-queue/master/pr-1-x",
@@ -255,7 +255,7 @@ describe("cloud-merge-group-receipt CLI", () => {
           timeout: 5_000,
           env: {
             ...process.env,
-            GITHUB_REPOSITORY: "paperclipai/paperclip",
+            GITHUB_REPOSITORY: "penclipai/paperclip-cn",
             GITHUB_REF: "refs/heads/master",
             GITHUB_SHA: sha,
             GITHUB_EVENT_NAME: event,
@@ -408,11 +408,11 @@ describe("readTrustedPullRequestVerification and readPreMergeVerification", () =
         if (prRunCurrent && id === targetRun.id) return prRunCurrent;
         return resolvedPrRuns.find(r => r.id === id) ?? mergeGroupRuns.find(r => r.id === id);
       }
-      if (path === `/repos/paperclipai/paperclip/commits/${sha}`) return masterCommit;
-      if (path === `/repos/paperclipai/paperclip/commits/${prHeadSha}`) return prHeadCommit;
-      if (path.startsWith(`/repos/paperclipai/paperclip/commits/${sha}/pulls`)) return pulls;
-      if (path.startsWith(`/repos/paperclipai/paperclip/compare/${parentSha}...${prHeadSha}`)) return comparison;
-      if (path.startsWith("/repos/paperclipai/paperclip/issues/26799/events")) return issueEvents;
+      if (path === `/repos/penclipai/paperclip-cn/commits/${sha}`) return masterCommit;
+      if (path === `/repos/penclipai/paperclip-cn/commits/${prHeadSha}`) return prHeadCommit;
+      if (path.startsWith(`/repos/penclipai/paperclip-cn/commits/${sha}/pulls`)) return pulls;
+      if (path.startsWith(`/repos/penclipai/paperclip-cn/compare/${parentSha}...${prHeadSha}`)) return comparison;
+      if (path.startsWith("/repos/penclipai/paperclip-cn/issues/26799/events")) return issueEvents;
       throw new Error(`Unexpected PR fixture path: ${path}`);
     };
     return { api, defaultPrRun };
@@ -455,7 +455,7 @@ describe("readTrustedPullRequestVerification and readPreMergeVerification", () =
   });
 
   test("fails closed on fork PRs, mismatched Git tree SHA, unverified/deferred/failed master parent, or merge commits", async () => {
-    // Fork PR (head repo != 1170821064)
+    // Fork PR (head repo != 1192887762)
     assert.equal(
       await readTrustedPullRequestVerification(
         sha,
