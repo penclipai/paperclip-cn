@@ -5,8 +5,8 @@ import { createReleaseRerunner } from "../cloud-release-admission.mjs";
 import { readSourceVerification, SourceVerificationDeferred } from "../cloud-source-verification.mjs";
 import { requestDeferredProducer, sourceAdmissionJob } from "../cloud-release-admission.mjs";
 
-const repository = "paperclipai/paperclip";
-const repositoryId = 1170821064;
+const repository = "penclipai/paperclip-cn";
+const repositoryId = 1192887762;
 const workflows = ["merge-queue-checks.yml", "docker-merge-group.yml"];
 const active = new Set(["queued", "in_progress", "pending", "waiting", "requested"]);
 const sha = /^[a-f0-9]{40}$/;
@@ -79,7 +79,7 @@ export async function admitQueuedMaster({ api, rerun }) {
 
 export function createQueueCanceller(token, fetchImpl = fetch) {
   return async path => {
-    assert.match(path, /^\/repos\/paperclipai\/paperclip\/actions\/runs\/[1-9]\d*\/cancel$/);
+    assert.match(path, /^\/repos\/penclipai\/paperclip-cn\/actions\/runs\/[1-9]\d*\/cancel$/);
     const response = await fetchImpl(`https://api.github.com${path}`, { method: "POST", redirect: "error",
       headers: { Authorization: `Bearer ${token}`, Accept: "application/vnd.github+json" }, signal: AbortSignal.timeout(30_000) });
     if (!response.ok) throw new Error(`Queue run cancellation failed: HTTP ${response.status}`);

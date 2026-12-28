@@ -184,7 +184,7 @@ it("executes the combined production-app-verify shell check and fails closed on 
 
       writeFileSync(
         path.join(appDir, "package.json"),
-        JSON.stringify({ name: "paperclip", scripts: { paperclipai: `"${process.execPath}" cli/entry.mjs` } }),
+        JSON.stringify({ name: "paperclip", scripts: { penclip: `"${process.execPath}" cli/entry.mjs` } }),
       );
       writeFileSync(path.join(appDir, "server/package.json"), JSON.stringify({ name: "@penclipai/server" }));
       writeFileSync(path.join(appDir, "server/dist/services/bundled-plugin-runtime.js"), loaderJs);

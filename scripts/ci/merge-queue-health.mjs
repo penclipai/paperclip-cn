@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 import { createActionsReader, readSourceVerification, SourceVerificationDeferred } from "../cloud-source-verification.mjs";
 
-const repository = "paperclipai/paperclip";
+const repository = "penclipai/paperclip-cn";
 const fullSha = /^[a-f0-9]{40}$/;
 
 export function mergeGroupIdentity(event, env) {
@@ -12,7 +12,7 @@ export function mergeGroupIdentity(event, env) {
   assert.equal(env.GITHUB_EVENT_NAME, "merge_group", "Master admission requires a merge-group event");
   assert.equal(env.GITHUB_REPOSITORY, repository, "Unexpected merge-group repository");
   assert.equal(event?.repository?.full_name, repository, "Unexpected event repository");
-  assert.equal(event?.repository?.id, 1170821064, "Unexpected event repository ID");
+  assert.equal(event?.repository?.id, 1192887762, "Unexpected event repository ID");
   assert.equal(event?.action, "checks_requested", "Unexpected merge-group action");
   assert.equal(group?.base_ref, "refs/heads/master", "Only the master queue may use this gate");
   assert.match(group?.base_sha ?? "", fullSha, "Missing merge-group base SHA");

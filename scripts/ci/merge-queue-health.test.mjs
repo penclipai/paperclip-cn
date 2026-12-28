@@ -10,9 +10,9 @@ import {
 
 const baseSha = "a".repeat(40), headSha = "b".repeat(40);
 const ref = "refs/heads/gh-readonly-queue/master/pr-1-fixture";
-const event = () => ({ action: "checks_requested", repository: { full_name: "paperclipai/paperclip", id: 1170821064 },
+const event = () => ({ action: "checks_requested", repository: { full_name: "penclipai/paperclip-cn", id: 1192887762 },
   merge_group: { base_ref: "refs/heads/master", base_sha: baseSha, head_sha: headSha, head_ref: ref } });
-const env = () => ({ GITHUB_EVENT_NAME: "merge_group", GITHUB_REPOSITORY: "paperclipai/paperclip", GITHUB_SHA: headSha, GITHUB_REF: ref });
+const env = () => ({ GITHUB_EVENT_NAME: "merge_group", GITHUB_REPOSITORY: "penclipai/paperclip-cn", GITHUB_SHA: headSha, GITHUB_REF: ref });
 
 test("master admission accepts only the exact canonical queue event", () => {
   assert.deepEqual(mergeGroupIdentity(event(), env()), { baseSha, headSha, headRef: ref });
@@ -24,14 +24,14 @@ test("master admission accepts only the exact canonical queue event", () => {
     const value = event(); Object.assign(value.merge_group, change);
     assert.throws(() => mergeGroupIdentity(value, env()));
   }
-  assert.throws(() => mergeGroupIdentity({ ...event(), repository: { full_name: "paperclipai/paperclip", id: 1 } }, env()));
+  assert.throws(() => mergeGroupIdentity({ ...event(), repository: { full_name: "penclipai/paperclip-cn", id: 1 } }, env()));
 });
 
 function fixture({ outcome = "success", pending = 0, moved = false, speculative = false, replaced = false } = {}) {
   let clock = 0, reads = 0, refs = 0;
   const currentSha = speculative ? "c".repeat(40) : baseSha;
   const run = { id: 12, workflow_id: 10, path: ".github/workflows/cloud-readiness.yml", run_attempt: 2,
-    repository: { full_name: "paperclipai/paperclip" }, head_repository: { full_name: "paperclipai/paperclip" },
+    repository: { full_name: "penclipai/paperclip-cn" }, head_repository: { full_name: "penclipai/paperclip-cn" },
     head_sha: currentSha, head_branch: "master", event: "push", status: "completed" };
   const api = async path => {
     if (path.endsWith(`/git/ref/${ref.slice(5)}`)) return { ref, object: { sha: replaced ? baseSha : headSha } };
@@ -101,8 +101,8 @@ test("resolveVerifiedQueueBase walks past in-progress master commits to the late
         workflow_id: 10,
         path: ".github/workflows/cloud-readiness.yml",
         run_attempt: 1,
-        repository: { full_name: "paperclipai/paperclip" },
-        head_repository: { full_name: "paperclipai/paperclip" },
+        repository: { full_name: "penclipai/paperclip-cn" },
+        head_repository: { full_name: "penclipai/paperclip-cn" },
         head_sha: sha,
         head_branch: "master",
         event: "push",
@@ -113,7 +113,7 @@ test("resolveVerifiedQueueBase walks past in-progress master commits to the late
       if (path.endsWith(`/git/ref/${ref.slice(5)}`)) return { ref, object: { sha: headSha } };
       if (path.endsWith("/git/ref/heads/master")) return { ref: "refs/heads/master", object: { sha: m2 } };
       if (path.includes("/compare/")) return { status: "ahead" };
-      if (path.startsWith("/repos/paperclipai/paperclip/commits?sha=")) {
+      if (path.startsWith("/repos/penclipai/paperclip-cn/commits?sha=")) {
         return [
           { sha: m2, parents: [{ sha: m1 }] },
           { sha: m1, parents: [{ sha: m0 }] },

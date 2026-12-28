@@ -315,7 +315,7 @@ test("conditional onboarding selection keeps an exact CLI shard partition", () =
 });
 
 test("the PR browser step passes the trusted change plan to shard selection", () => {
-  const block = readWorkflowJobs(readTrustedPrWorkflow()).get("e2e_shards");
+  const block = readWorkflowJobs(readProposedTrustedPrWorkflow()).get("e2e_shards");
   const step = block.split("      - name: Run e2e tests\n")[1].split("      - name:")[0];
   assert.match(step, /CI_PLAN: \$\{\{ needs\.gate\.outputs\.plan \}\}/);
 });

@@ -5,8 +5,8 @@ import { admitQueuedMaster, cancelObsoleteQueueRuns, createQueueCanceller, maint
 const head = "a".repeat(40), base = "b".repeat(40);
 function fixture({ refs = [], change = {}, freshChange = {}, unreadable = false } = {}) {
   const cancelled = [], run = { id: 20, workflow_id: 10, path: ".github/workflows/merge-queue-checks.yml",
-    repository: { id: 1170821064, full_name: "paperclipai/paperclip" },
-    head_repository: { id: 1170821064, full_name: "paperclipai/paperclip" },
+    repository: { id: 1192887762, full_name: "penclipai/paperclip-cn" },
+    head_repository: { id: 1192887762, full_name: "penclipai/paperclip-cn" },
     event: "merge_group", head_branch: `gh-readonly-queue/master/pr-1-${base}`, head_sha: head,
     run_attempt: 1, status: "in_progress", created_at: "2000-01-01T00:00:00Z", ...change };
   let reads = 0;
@@ -29,7 +29,7 @@ test("deleted and replaced queue refs cancel only their obsolete workflow attemp
   for (const refs of [[], [base]]) {
     const f = fixture({ refs });
     assert.deepEqual(await cancelObsoleteQueueRuns(f), [20]);
-    assert.deepEqual(f.cancelled, ["/repos/paperclipai/paperclip/actions/runs/20/cancel"]);
+    assert.deepEqual(f.cancelled, ["/repos/penclipai/paperclip-cn/actions/runs/20/cancel"]);
   }
 });
 
@@ -70,9 +70,9 @@ test("the production maintenance wiring sends cancellation through the cancellat
     return new Response(null, { status: 202 });
   };
   assert.deepEqual(await maintainQueue({ api: f.api, token: "synthetic", fetchImpl }), { cancelled: [20], source: "idle" });
-  assert.deepEqual(requests, [{ url: "https://api.github.com/repos/paperclipai/paperclip/actions/runs/20/cancel", method: "POST", redirect: "error" }]);
+  assert.deepEqual(requests, [{ url: "https://api.github.com/repos/penclipai/paperclip-cn/actions/runs/20/cancel", method: "POST", redirect: "error" }]);
   const cancel = createQueueCanceller("synthetic", fetchImpl);
-  for (const path of ["/repos/other/repo/actions/runs/20/cancel", "/repos/paperclipai/paperclip/actions/runs/20/rerun", "https://example.com/cancel"]) {
+  for (const path of ["/repos/other/repo/actions/runs/20/cancel", "/repos/penclipai/paperclip-cn/actions/runs/20/rerun", "https://example.com/cancel"]) {
     await assert.rejects(cancel(path));
   }
   assert.equal(requests.length, 1);
@@ -81,8 +81,8 @@ test("the production maintenance wiring sends cancellation through the cancellat
 test("a live queue admits only deferred canonical master source work", async () => {
   for (const deferred of [true, false]) {
     const writes = [], run = { id: 12, workflow_id: 10, path: ".github/workflows/cloud-readiness.yml", run_attempt: 1,
-      repository: { id: 1170821064, full_name: "paperclipai/paperclip" },
-      head_repository: { id: 1170821064, full_name: "paperclipai/paperclip" },
+      repository: { id: 1192887762, full_name: "penclipai/paperclip-cn" },
+      head_repository: { id: 1192887762, full_name: "penclipai/paperclip-cn" },
       head_sha: base, head_branch: "master", event: "push", status: "completed", conclusion: "success" };
     const job = { id: 20, name: "Cloud source verified v1", run_id: 12, run_attempt: 1, head_sha: base,
       status: "completed", conclusion: deferred ? "skipped" : "success" };
@@ -97,6 +97,6 @@ test("a live queue admits only deferred canonical master source work", async () 
       assert.fail(`Unexpected API path ${path}`);
     };
     assert.equal(await admitQueuedMaster({ api, rerun: async path => writes.push(path) }), deferred ? "pending" : "verified");
-    assert.deepEqual(writes, deferred ? ["/repos/paperclipai/paperclip/actions/runs/12/rerun"] : []);
+    assert.deepEqual(writes, deferred ? ["/repos/penclipai/paperclip-cn/actions/runs/12/rerun"] : []);
   }
 });
