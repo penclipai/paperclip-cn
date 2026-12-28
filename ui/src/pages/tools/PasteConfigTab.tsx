@@ -1,5 +1,6 @@
 import { useTranslation } from "react-i18next";
 import { translateInstant } from "@/i18n";
+import { uiStyle } from "@/lib/ui-refresh";
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { useMutation } from "@tanstack/react-query";
@@ -28,6 +29,7 @@ import { endpointHost } from "@/pages/apps/generic-mcp-connect";
 import { withoutUnavailableActions } from "@/pages/apps/app-detail/action-permissions";
 import { McpConfigHelpDialog } from "./McpConfigHelpDialog";
 import { describeError } from "@/api/errors";
+import { oauthStartFailureMessage } from "@/features/connections/oauthFailureMessages";
 
 const SAMPLE_CONFIG = `{
   "mcpServers": {
@@ -235,7 +237,7 @@ export function PasteConfigTab({ companyId }: { companyId: string }) {
     onError: (error) => {
       authorization.cancel();
       setOAuthPhase("error");
-      setOAuthError(describeError(error).body);
+      setOAuthError(oauthStartFailureMessage(error, describeError(error).body));
     },
   });
 
@@ -386,10 +388,10 @@ export function PasteConfigTab({ companyId }: { companyId: string }) {
           spellCheck={false}
           rows={10}
           placeholder={SAMPLE_CONFIG}
-          className="min-h-(--sz-220px) bg-slate-900 font-mono text-(length:--text-compact) leading-relaxed text-slate-100 placeholder:text-slate-500 focus-visible:ring-slate-400"
+          className={uiStyle("min-h-(--sz-220px) bg-slate-900 font-mono text-(length:--text-compact) leading-relaxed text-slate-100 placeholder:text-slate-500 focus-visible:ring-slate-400", "min-h-(--sz-220px) bg-muted font-mono text-(length:--text-compact) leading-relaxed")}
         />
         {localParseError ? (
-          <p className="text-xs text-amber-600">{localParseError}</p>
+          <p className={uiStyle("text-xs text-amber-600", "text-xs text-warning")}>{localParseError}</p>
         ) : (
           <p className="text-xs text-muted-foreground">
             {translateInstant("tools.pasteConfig.pasteHint")}
@@ -426,19 +428,8 @@ export function PasteConfigTab({ companyId }: { companyId: string }) {
         ) : (
           <div className="space-y-3">
             <h3 className="flex items-center gap-2 text-sm font-semibold text-foreground">
-              <CheckCircle2 className="h-4 w-4 text-emerald-600" />
-              {translateInstant(
-                drafts.length === 1
-                  ? "connectionUi.pasteConfig.foundApps_one"
-                  : "connectionUi.pasteConfig.foundApps_other",
-                {
-                  count: drafts.length,
-                  defaultValue:
-                    drafts.length === 1
-                      ? "We found {{count}} app in that config"
-                      : "We found {{count}} apps in that config",
-                },
-              )}
+              <CheckCircle2 className={uiStyle("h-4 w-4 text-emerald-600", "h-4 w-4 text-success")} />
+              We found {drafts.length} {drafts.length === 1 ? "app" : "apps"} in that config
             </h3>
             {drafts.map((draft, index) => {
               const url = draftConnectUrl(draft);
@@ -620,7 +611,7 @@ function DraftCard({
       {draft.warnings.length > 0 ? (
         <ul className="mt-4 space-y-1 border-t border-border pt-3">
           {draft.warnings.map((warning, i) => (
-            <li key={i} className="text-xs text-amber-600">
+            <li key={i} className={uiStyle("text-xs text-amber-600", "text-xs text-warning")}>
               {warning}
             </li>
           ))}
@@ -657,8 +648,8 @@ function CatalogReview({
       <div className="flex items-start justify-between gap-4">
         <div>
           <h3 className="flex items-center gap-2 text-sm font-semibold text-foreground">
-            <ShieldCheck className="h-4 w-4 text-emerald-600" />
-            {translateInstant("Review actions for")} {result.application.name}
+            <ShieldCheck className={uiStyle("h-4 w-4 text-emerald-600", "h-4 w-4 text-success")} />
+            Review actions for {result.application.name}
           </h3>
           <p className="mt-1 text-xs text-muted-foreground">
             {translateInstant(
@@ -707,9 +698,7 @@ function CatalogReview({
         askFirstLevels={askFirstLevels}
       />
       {activatedName ? (
-        <p className="text-xs font-medium text-emerald-700">
-          {activatedName} {translateInstant("is active for all agents.")}
-        </p>
+        <p className={uiStyle("text-xs font-medium text-emerald-700", "text-xs font-medium text-success")}>{activatedName} is active for all agents.</p>
       ) : null}
     </div>
   );

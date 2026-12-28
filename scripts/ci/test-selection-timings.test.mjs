@@ -16,7 +16,7 @@ test("file costs include loading and setup, and failed files cannot become sampl
 
 test("structured measurements replace bootstrap logs without allowing arbitrary paths", () => {
   const inventory = new Set([file]);
-  const log = `2026-10-31T00:00:00Z ✓ @paperclipai/server src/slow.test.ts (2 tests) 100ms\n`;
+  const log = `2026-10-31T00:00:00Z ✓ @penclipai/server src/slow.test.ts (2 tests) 100ms\n`;
   assert.deepEqual(parseTimings(log, inventory).get(file), { ms: 100, complete: false });
   const record = { version: 1, file, durationMs: 360 };
   assert.deepEqual(parseTimings(log + timingPrefix + JSON.stringify(record), inventory).get(file), { ms: 360, complete: true });

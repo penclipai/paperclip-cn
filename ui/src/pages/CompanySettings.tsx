@@ -1,11 +1,13 @@
 import { translateInstant } from "@/i18n";
 import { useTranslation } from "react-i18next";
-import { QueryErrorState, useQueryView } from "@/components/QueryView";
+import { uiRefresh, uiStyle } from "@/lib/ui-refresh";
+import { isQueryViewSettled, QueryErrorState, useQueryView } from "@/components/QueryView";
 import { ChangeEvent, type ReactNode, useEffect, useId, useState } from "react";
 import { AgentObservabilitySettingsSection } from "../components/observability/AgentObservabilitySettings";
 import { useNavigate } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
+  type AiBillingPolicy,
   type InteractionResolverGovernance,
   type IssueThreadInteractionKind,
 } from "@penclipai/shared";
@@ -13,6 +15,8 @@ import { useCompany } from "../context/CompanyContext";
 import { useBreadcrumbs } from "../context/BreadcrumbContext";
 import { useOptionalToastActions } from "../context/ToastContext";
 import { useCloudInstance } from "../hooks/useCloudInstance";
+import { useCompanyLifecycleAccess } from "../hooks/useCompanyLifecycleAccess";
+import { usePageContentReady } from "../hooks/usePageContentReady";
 import { resolveCompanyArchiveDeparture } from "../lib/company-selection";
 import { cloudPortfolioManageUrl } from "../lib/cloudLinks";
 import { navigateTopLevel } from "@/lib/browserNavigation";
@@ -22,7 +26,9 @@ import { assetsApi } from "../api/assets";
 import { describeError } from "@/api/errors";
 import { queryKeys } from "../lib/queryKeys";
 import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { NativeSelect } from "@/components/ui/select";
+import { Skeleton } from "@/components/ui/skeleton";
 import { SlidersHorizontal } from "lucide-react";
 import {
   InteractionGovernancePanel,
@@ -37,6 +43,8 @@ import {
   ToggleField,
 } from "../components/agent-config-primitives";
 import { InstanceGeneralSettings } from "./InstanceGeneralSettings";
+import { CompanyAiBillingPolicyCard } from "../components/CompanyAiBillingPolicyCard";
+import { CompanyEmergencyStopCard } from "../components/CompanyEmergencyStopCard";
 
 export function CompanySettings() {
   useTranslation();
@@ -44,13 +52,16 @@ export function CompanySettings() {
     companies,
     selectedCompany,
     selectedCompanyId,
-    setSelectedCompanyId
+    setSelectedCompanyId,
+    loading: companiesLoading = false,
   } = useCompany();
   const { setBreadcrumbs } = useBreadcrumbs();
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const toastActions = useOptionalToastActions();
   const cloud = useCloudInstance();
+  const lifecycleAccess = useCompanyLifecycleAccess();
+  const canArchive = lifecycleAccess.accessFor(selectedCompanyId).canArchive;
   // Managed instances derive the task ID prefix from the company name, so a
   // rename here also renumbers the existing task IDs.
   const isCloudManaged = Boolean(cloud);
@@ -105,6 +116,37 @@ export function CompanySettings() {
     }
   });
 
+  const aiBillingPolicyMutation = useMutation({
+    mutationFn: (aiBillingPolicy: AiBillingPolicy) =>
+      companiesApi.update(selectedCompanyId!, { aiBillingPolicy }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: queryKeys.companies.all });
+    },
+  });
+
+  const stopStatusQuery = useQuery({
+    queryKey: ["companies", selectedCompanyId, "stop-status"],
+    queryFn: () => companiesApi.stopStatus(selectedCompanyId!),
+    enabled: !!selectedCompanyId,
+    staleTime: (query) =>
+      query.state.data?.emergencyStopped && !query.state.data.verifiedStopped ? 0 : 60_000,
+    refetchOnWindowFocus: false,
+  });
+
+  const emergencyStopMutation = useMutation({
+    mutationFn: (reason: string | null) => companiesApi.emergencyStop(selectedCompanyId!, reason),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: queryKeys.companies.all });
+    },
+  });
+
+  const emergencyResumeMutation = useMutation({
+    mutationFn: () => companiesApi.emergencyResume(selectedCompanyId!),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: queryKeys.companies.all });
+    },
+  });
+
   // Members populate the default decision owner and budget owner pickers.
   // Ownerless "Needs You" cards route to the default decision owner's "For
   // you" list; clearing it sends them to the claimable Unassigned pool
@@ -114,6 +156,8 @@ export function CompanySettings() {
     queryKey: queryKeys.access.companyMembers(selectedCompanyId ?? ""),
     queryFn: () => accessApi.listMembers(selectedCompanyId!),
     enabled: !!selectedCompanyId,
+    staleTime: 60_000,
+    refetchOnWindowFocus: false,
   });
 
   // Each owner saves on change with only its own field, so neither belongs to
@@ -132,6 +176,12 @@ export function CompanySettings() {
   }
 
   const membersView = useQueryView(membersQuery);
+  const pageReady =
+    !companiesLoading &&
+    (!selectedCompanyId ||
+      !selectedCompany ||
+      (!membersQuery.isLoading && isQueryViewSettled(membersView.kind)));
+  usePageContentReady(pageReady);
   const memberOptions = (membersQuery.data?.members ?? [])
     .filter((member) => member.user?.id)
     .map((member) => {
@@ -286,7 +336,8 @@ export function CompanySettings() {
         <div className="space-y-3">
           <Field label={translateInstant("Organization name")} hint={translateInstant("companySettings.general.nameHint", { defaultValue: "The display name for your organization." })}>
             <input
-              className="w-full rounded-md border border-border bg-transparent px-2.5 py-1.5 text-sm outline-none"
+              aria-label={uiRefresh ? "Organization name" : undefined}
+              className={`w-full rounded-md border ${uiStyle("border-border outline-none", "field-outline")} bg-transparent px-2.5 py-1.5 text-sm`}
               type="text"
               value={companyName}
               onChange={(e) => setCompanyName(e.target.value)}
@@ -301,7 +352,8 @@ export function CompanySettings() {
             hint={translateInstant("companySettings.general.descriptionHint", { defaultValue: "Optional description shown in the organization profile." })}
           >
             <input
-              className="w-full rounded-md border border-border bg-transparent px-2.5 py-1.5 text-sm outline-none"
+              aria-label={uiRefresh ? "Description" : undefined}
+              className={`w-full rounded-md border ${uiStyle("border-border outline-none", "field-outline")} bg-transparent px-2.5 py-1.5 text-sm`}
               type="text"
               value={description}
               placeholder={translateInstant("Optional organization description")}
@@ -316,7 +368,7 @@ export function CompanySettings() {
         <div className="text-xs font-medium text-muted-foreground uppercase tracking-wide">
           {translateInstant("Appearance")}</div>
         <div className="space-y-3">
-          <div className="flex items-start gap-4">
+          <div className="flex flex-wrap items-start gap-4">
             <div className="shrink-0">
               <CompanyPatternIcon
                 companyName={companyName || selectedCompany.name}
@@ -324,7 +376,7 @@ export function CompanySettings() {
                 className="rounded-(--rad-14)"
               />
             </div>
-            <div className="flex-1 space-y-3">
+            <div className="min-w-0 flex-1 space-y-3">
               <Field
                 label={translateInstant("Logo")}
                 hint={translateInstant("companySettings.appearance.logoHint", { defaultValue: "Upload a PNG, JPEG, WEBP, GIF, or SVG logo image." })}
@@ -334,7 +386,8 @@ export function CompanySettings() {
                     type="file"
                     accept="image/png,image/jpeg,image/webp,image/gif,image/svg+xml"
                     onChange={handleLogoFileChange}
-                    className="w-full rounded-md border border-border bg-transparent px-2.5 py-1.5 text-sm outline-none file:mr-4 file:rounded-md file:border-0 file:bg-muted file:px-2.5 file:py-1 file:text-xs"
+                    aria-label={uiRefresh ? "Logo" : undefined}
+                    className={`w-full rounded-md border ${uiStyle("border-border outline-none", "field-outline")} bg-transparent px-2.5 py-1.5 text-sm file:mr-4 file:rounded-md file:border-0 file:bg-muted file:px-2.5 file:py-1 file:text-xs`}
                   />
                   {logoUrl && (
                     <div className="flex items-center gap-2">
@@ -400,8 +453,8 @@ export function CompanySettings() {
           {translateInstant("Hiring")}</div>
         <div>
           <ToggleField
-            label={translateInstant("Require board approval for new hires")}
-            hint={translateInstant("companySettings.hiring.approvalHint", { defaultValue: "New agent hires stay pending until approved by board." })}
+            label="Require approval for new hires"
+            hint="An authorized user must approve each hire before the agent can run."
             checked={!!selectedCompany.requireBoardApprovalForNewAgents}
             onChange={(v) => settingsMutation.mutate(v)}
             toggleTestId="company-settings-team-approval-toggle"
@@ -462,6 +515,72 @@ export function CompanySettings() {
       </div>
       <AgentObservabilitySettingsSection companyId={selectedCompanyId!} />
 
+      <CompanyAiBillingPolicyCard
+        companyName={selectedCompany.name}
+        policy={selectedCompany.aiBillingPolicy ?? "allow_paid"}
+        onChangePolicy={(nextPolicy) => aiBillingPolicyMutation.mutate(nextPolicy)}
+        isSaving={aiBillingPolicyMutation.isPending}
+        error={aiBillingPolicyMutation.error ? describeError(aiBillingPolicyMutation.error).body : null}
+      />
+
+      {stopStatusQuery.data ? (
+        <CompanyEmergencyStopCard
+          companyName={selectedCompany.name}
+          status={stopStatusQuery.data}
+          onEmergencyStop={(reason) => emergencyStopMutation.mutate(reason)}
+          onResume={() => emergencyResumeMutation.mutate()}
+          onRefresh={() => stopStatusQuery.refetch()}
+          isStopping={emergencyStopMutation.isPending}
+          isResuming={emergencyResumeMutation.isPending}
+          isRefreshing={stopStatusQuery.isFetching}
+          error={
+            emergencyStopMutation.error
+              ? describeError(emergencyStopMutation.error).body
+              : emergencyResumeMutation.error
+                ? describeError(emergencyResumeMutation.error).body
+                : null
+          }
+        />
+      ) : stopStatusQuery.isLoading ? (
+        <div className="space-y-4" data-testid="company-emergency-stop-skeleton" aria-hidden="true">
+          <Card className="overflow-hidden border-border">
+            <CardHeader className="px-5 pt-5 pb-3">
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div className="space-y-2">
+                  <div className="flex items-center gap-2">
+                    <Skeleton className="h-3.5 w-32" />
+                    <Skeleton className="h-5 w-16 rounded-full" />
+                  </div>
+                  <Skeleton className="h-6 w-44" />
+                  <Skeleton className="h-4 w-96 max-w-full" />
+                </div>
+                <Skeleton className="h-8 w-36 rounded-md" />
+              </div>
+            </CardHeader>
+            <CardContent className="space-y-4 px-5 pb-5">
+              <div className="space-y-2">
+                <div className="flex items-center justify-between">
+                  <Skeleton className="h-4 w-40" />
+                  <Skeleton className="h-7 w-28 rounded-md" />
+                </div>
+                <div className="divide-y divide-border/60 rounded-xl border border-border/70">
+                  {Array.from({ length: 5 }).map((_, index) => (
+                    <div
+                      key={index}
+                      data-testid="company-emergency-stop-skeleton-row"
+                      className="flex items-center justify-between gap-3 px-3.5 py-2.5"
+                    >
+                      <Skeleton className="h-4 w-56 max-w-full" />
+                      <Skeleton className="h-4 w-28 shrink-0" />
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </CardContent>
+          </Card>
+        </div>
+      ) : null}
+
       <InstanceGeneralSettings embedded />
 
       {/* Danger Zone */}
@@ -470,12 +589,20 @@ export function CompanySettings() {
           {translateInstant("Danger Zone")}</div>
         <div className="space-y-3 bg-destructive/5 px-4 py-4">
           <p className="text-sm text-muted-foreground">
-            {translateInstant("Archive this organization to hide it from the sidebar. This persists in the database.")}</p>
+            Archive this organization to hide it from the sidebar. This persists in
+            the database.
+          </p>
+          {lifecycleAccess.isKnown && !canArchive && (
+            <p className="text-sm text-muted-foreground">
+              Only an organization owner or admin can archive this organization.
+            </p>
+          )}
           <div className="flex items-center gap-2">
             <Button
               size="sm"
               variant="destructive"
               disabled={
+                !canArchive ||
                 archiveMutation.isPending ||
                 selectedCompany.status === "archived"
               }

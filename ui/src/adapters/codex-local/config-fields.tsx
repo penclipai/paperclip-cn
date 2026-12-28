@@ -1,5 +1,6 @@
 import { translateInstant } from "@/i18n";
 import { useTranslation } from "react-i18next";
+import { uiStyle } from "@/lib/ui-refresh";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue, SelectPopover } from "../../components/ui/select";
 import { AdapterMark } from "../../components/AdapterMark";
 import { createCloudHarnessPolicy } from "@/lib/cloud-harness-policy";
@@ -40,7 +41,7 @@ import {
 } from "@penclipai/adapter-utils";
 
 const inputClass =
-  "w-full rounded-md border border-border px-2.5 py-1.5 bg-transparent outline-none text-sm font-mono placeholder:text-muted-foreground/40";
+  `w-full rounded-md border ${uiStyle("border-border px-2.5 py-1.5 bg-transparent outline-none text-sm font-mono placeholder:text-muted-foreground/40", "field-outline px-2.5 py-1.5 bg-transparent text-sm font-mono")}`;
 const instructionsFileHint =
   "Absolute path to a markdown file (e.g. AGENTS.md) that defines this agent's behavior. Injected into the system prompt at runtime. Note: Codex may still auto-apply repo-scoped AGENTS.md files from the workspace.";
 const defaultOpenCodeRunnerModel = "openrouter/deepseek/deepseek-v4-flash-0731";
@@ -88,7 +89,9 @@ export function CodexLocalConfigFields({
   hideInstructionsFile,
   managedSandboxOnly,
   availableHarnesses,
+  perTurnOnly = false,
   hideRunnerHarness,
+  dotWorkspaceAccessUnsupported,
 }: AdapterConfigFieldsProps) {
   const { t } = useTranslation();
   const harnessPolicy = useMemo(() => createCloudHarnessPolicy(availableHarnesses), [availableHarnesses]);
@@ -113,6 +116,7 @@ export function CodexLocalConfigFields({
   const isMuse = runnerProvider === "muse";
   const isCursorCloud = runnerProvider === "cursor_cloud";
   const isExternal = isMuse || runnerProvider === "openai_dot" || runnerProvider === "grok_bot";
+  const dotWorkspaceAccessUnavailable = dotWorkspaceAccessUnsupported ?? (managedSandboxOnly === true);
   const configuredRunnerPermissionMode =
     runnerManaged && runnerPermissionCapability.configurable
       ? isCreate
@@ -342,8 +346,17 @@ export function CodexLocalConfigFields({
         </Field>
         <ToggleField label={translateInstant("Read task attachments")} hint={translateInstant("Let Dot read files attached to its current assigned task. File contents are sent to OpenAI. Does not require workspace command access; off by default.")}
           checked={runnerSchemaValue("dotAttachmentAccess", false) === true} onChange={value => updateRunnerSchemaValue("dotAttachmentAccess", value)} />
-        <ToggleField label={translateInstant("Workspace files and commands")} hint={translateInstant("Let Dot read and write its assigned workspace and publish files. Requires a local Runner. Commands are available only on Linux with bubblewrap; they cannot read your home directory or use injected credentials.")}
-          checked={runnerSchemaValue("dotWorkspaceAccess", false) === true} onChange={value => updateRunnerSchemaValue("dotWorkspaceAccess", value)} />
+        {(!dotWorkspaceAccessUnavailable || runnerSchemaValue("dotWorkspaceAccess", false) === true || config.dotWorkspaceAccess === true) && (
+          <>
+            <ToggleField label={translateInstant("Workspace files and commands")} hint={translateInstant("Let Dot read and write its assigned workspace and publish files. Requires a local Runner. Commands are available only on Linux with bubblewrap; they cannot read your home directory or use injected credentials.")}
+              checked={runnerSchemaValue("dotWorkspaceAccess", false) === true} onChange={value => updateRunnerSchemaValue("dotWorkspaceAccess", value)} />
+            {dotWorkspaceAccessUnavailable && runnerSchemaValue("dotWorkspaceAccess", false) === true && (
+              <p className="text-xs text-destructive" role="alert">
+                {translateInstant("Managed Dot runners do not expose workspace access. Turn off workspace access before assigning work.")}
+              </p>
+            )}
+          </>
+        )}
         <ToggleField label={translateInstant("Allow externally billed provider")} hint={translateInstant("Dot does not report token usage or cost. Paperclip cannot enforce a provider spend ceiling; known company and agent budget limits still apply.")}
           checked={runnerSchemaValue("allowUnmeteredProvider", false) === true} onChange={value => updateRunnerSchemaValue("allowUnmeteredProvider", value)} />
       </>}
@@ -595,7 +608,15 @@ export function CodexLocalConfigFields({
           )}
         </Field>
       )}
-      {runnerManaged && !isExternal && !isCursorCloud && (
+      {runnerManaged && !isExternal && !isCursorCloud && perTurnOnly && (
+        <Field configSection="runPolicy"
+          label="Runner lifecycle"
+          hint="Turn by turn suspends after each run. A saved warm choice is kept and applies in an environment that supports it."
+        >
+          <p className="text-sm text-muted-foreground">Turn by turn in this environment</p>
+        </Field>
+      )}
+      {runnerManaged && !isExternal && !isCursorCloud && !perTurnOnly && (
         <Field configSection="runPolicy"
           label={translateInstant("Runner lifecycle")}
           hint={translateInstant("agentConfig.lifecycleModesHint")}
@@ -617,7 +638,7 @@ export function CodexLocalConfigFields({
           />
         </Field>
       )}
-      {runnerManaged && !isExternal && !isCursorCloud && runnerLifecycleMode === "warm" && (
+      {runnerManaged && !isExternal && !isCursorCloud && !perTurnOnly && runnerLifecycleMode === "warm" && (
         <Field configSection="runPolicy"
           label={translateInstant("Warm idle timeout (ms)")}
           hint={translateInstant("After this much inactivity, runnerd checkpoints and suspends the provider session. The maximum is 24 hours.")}
@@ -873,7 +894,7 @@ export function CodexLocalConfigFields({
             }
           />
           {fastModeEnabled && (
-            <div className="rounded-md border border-amber-300/70 bg-amber-50/80 px-3 py-2 text-sm text-amber-900 dark:border-amber-500/40 dark:bg-amber-500/10 dark:text-amber-100">
+            <div className={uiStyle("rounded-md border border-amber-300/70 bg-amber-50/80 px-3 py-2 text-sm text-amber-900 dark:border-amber-500/40 dark:bg-amber-500/10 dark:text-amber-100", "rounded-md border border-warning/50 bg-warning-surface px-3 py-2 text-sm text-warning")}>
               {fastModeMessage}
             </div>
           )}

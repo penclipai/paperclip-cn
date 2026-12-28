@@ -11,13 +11,13 @@ import type {
 import { authApi } from "@/api/auth";
 import { useAccountBoundMutation } from "@/hooks/useAccountBoundMutation";
 import { assetsApi } from "@/api/assets";
-import { QueryErrorState, useQueryView } from "@/components/QueryView";
+import { isQueryViewSettled, QueryErrorState, useQueryView } from "@/components/QueryView";
+import { usePageContentReady } from "@/hooks/usePageContentReady";
 import { useBreadcrumbs } from "../context/BreadcrumbContext";
 import { useCompany } from "../context/CompanyContext";
 import { queryKeys } from "../lib/queryKeys";
 import { InboxAgentPolicyControl } from "@/components/InboxAgentPolicyControl";
 import { DesktopSettings } from "@/components/DesktopSettings";
-import { ProductAnalyticsSetting } from "@/components/ProductAnalyticsSetting";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -49,6 +49,9 @@ export function ProfileSettings() {
     queryFn: () => authApi.getSession(),
   });
   const sessionView = useQueryView(sessionQuery);
+  const isWaitingForSession =
+    sessionQuery.isLoading || !isQueryViewSettled(sessionView.kind);
+  usePageContentReady(!isWaitingForSession);
   const name = nameDraft ?? sessionQuery.data?.user.name ?? "";
   const image = imageDraft ?? sessionQuery.data?.user.image ?? "";
 
@@ -157,7 +160,7 @@ export function ProfileSettings() {
     },
   });
 
-  if (sessionQuery.isLoading || sessionView.kind === "reconnecting") {
+  if (isWaitingForSession) {
     return (
       <div className="text-sm text-muted-foreground">{translateInstant("Loading profile...", { defaultValue: "Loading profile..." })}</div>
     );
@@ -198,7 +201,7 @@ export function ProfileSettings() {
       );
 
   return (
-    <div className="max-w-6xl space-y-6">
+    <div className="min-w-0 max-w-6xl space-y-6">
       <div className="space-y-2">
         <div className="flex items-center gap-2">
           <UserRoundPen className="h-5 w-5 text-muted-foreground" />
@@ -219,16 +222,16 @@ export function ProfileSettings() {
         </div>
       ) : null}
 
-      <section className="space-y-8">
-        <Card className="block relative overflow-hidden rounded-(--rad-28) border-border/70">
+      <section className="min-w-0 max-w-full space-y-8">
+        <Card className="block relative min-w-0 max-w-full overflow-hidden rounded-(--rad-28) border-border/70">
           <div className="absolute inset-x-0 top-0 h-32 bg-(image:--gradient-extract-26)" />
           <div className="absolute inset-0 bg-(image:--gradient-extract-7)" />
-          <div className="relative p-6 pt-10">
-            <div className="flex flex-wrap items-end gap-5 rounded-(--rad-24) border border-border/70 bg-background/92 p-5 shadow-(--shadow-extract-18) backdrop-blur-sm">
-              <div className="space-y-3">
+          <div className="relative min-w-0 p-4 pt-8 sm:p-6 sm:pt-10">
+            <div className="flex min-w-0 flex-wrap items-end gap-5 rounded-(--rad-24) border border-border/70 bg-background/92 p-4 shadow-(--shadow-extract-18) backdrop-blur-sm sm:p-5">
+              <div className="min-w-0 max-w-full space-y-3">
                 <label
                   htmlFor={avatarInputId}
-                  className="group relative block cursor-pointer rounded-full focus-within:outline-none focus-within:ring-2 focus-within:ring-ring focus-within:ring-offset-2 focus-within:ring-offset-background"
+                  className="group relative inline-block w-fit cursor-pointer rounded-full focus-within:outline-none focus-within:ring-2 focus-within:ring-ring focus-within:ring-offset-2 focus-within:ring-offset-background"
                 >
                   <input
                     ref={avatarInputRef}
@@ -257,7 +260,7 @@ export function ProfileSettings() {
                     className="data-[size=lg]:size-24 ring-4 ring-background shadow-xl"
                   >
                     {currentImage ? (
-                      <AvatarImage src={currentImage} alt={currentName} />
+                      <AvatarImage src={currentImage} alt={currentName} thumbnailSize={256} />
                     ) : null}
                     <AvatarFallback>{initials}</AvatarFallback>
                   </Avatar>
@@ -316,7 +319,7 @@ export function ProfileSettings() {
         </Card>
 
         <form
-          className="grid gap-6 md:grid-cols-2"
+          className="grid min-w-0 gap-6 md:grid-cols-2"
           onSubmit={(event) => {
             event.preventDefault();
             updateMutation.mutate({
@@ -325,7 +328,7 @@ export function ProfileSettings() {
             });
           }}
         >
-          <div className="space-y-2">
+          <div className="min-w-0 space-y-2">
             <Label htmlFor="profile-name">
               {translateInstant("Display name")}
             </Label>
@@ -334,7 +337,7 @@ export function ProfileSettings() {
               value={name}
               onChange={(event) => setName(event.target.value)}
               maxLength={120}
-              placeholder={translateInstant("Board")}
+              placeholder={translateInstant("Display name")}
             />
             <p className="text-xs text-muted-foreground">
               {translateInstant(
@@ -343,7 +346,7 @@ export function ProfileSettings() {
             </p>
           </div>
 
-          <div className="space-y-2">
+          <div className="min-w-0 space-y-2">
             <Label htmlFor="profile-email">{translateInstant("Email")}</Label>
             <Input
               id="profile-email"
@@ -374,7 +377,6 @@ export function ProfileSettings() {
 
         <InboxAgentPolicyControl companyId={selectedCompanyId} />
         <DesktopSettings />
-        <ProductAnalyticsSetting config={sessionQuery.data.browserAnalytics} />
       </section>
     </div>
   );

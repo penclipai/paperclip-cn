@@ -1,5 +1,6 @@
 import { translateInstant } from "@/i18n";
 import { useTranslation } from "react-i18next";
+import { uiStyle } from "@/lib/ui-refresh";
 import { AgentIdentity } from "@/components/AgentIdentity";
 import { useMemo, useState } from "react";
 import { Link } from "@/lib/router";
@@ -40,14 +41,30 @@ export function LiveRunWidget({ issueId, companyId }: LiveRunWidgetProps) {
 
   const { data: liveRuns } = useQuery({
     queryKey: queryKeys.issues.liveRuns(issueId),
-    queryFn: () => readFromIssueChatBootstrap(queryClient, queryKeys.issues.liveRuns(issueId), issueId, (item) => item.liveRuns, () => heartbeatsApi.liveRunsForIssue(issueId)),
+    queryFn: ({ signal }) =>
+      readFromIssueChatBootstrap(
+        queryClient,
+        queryKeys.issues.liveRuns(issueId),
+        issueId,
+        (item) => item.liveRuns,
+        (readOptions) => heartbeatsApi.liveRunsForIssue(issueId, readOptions),
+        { signal },
+      ),
     enabled: !!issueId,
     refetchInterval: liveRunRefetchInterval,
   });
 
   const { data: activeRun } = useQuery({
     queryKey: queryKeys.issues.activeRun(issueId),
-    queryFn: () => heartbeatsApi.activeRunForIssue(issueId),
+    queryFn: ({ signal }) =>
+      readFromIssueChatBootstrap(
+        queryClient,
+        queryKeys.issues.activeRun(issueId),
+        issueId,
+        (item) => item.activeRun,
+        (readOptions) => heartbeatsApi.activeRunForIssue(issueId, readOptions),
+        { signal },
+      ),
     enabled: !!issueId,
     refetchInterval: liveRunRefetchInterval,
   });
@@ -99,10 +116,11 @@ export function LiveRunWidget({ issueId, companyId }: LiveRunWidgetProps) {
   if (runs.length === 0) return null;
 
   return (
-    <div className="overflow-hidden rounded-xl border border-blue-500/25 bg-background/80 shadow-(--shadow-extract-11)">
-      <div className="border-b border-border/60 bg-blue-500/[0.04] px-4 py-3">
-        <div className="text-xs font-semibold uppercase tracking-(--tracking-caps) text-blue-700 dark:text-blue-300">
-          {translateInstant("Live Runs")}</div>
+    <div className={`overflow-hidden rounded-xl border ${uiStyle("border-blue-500/25", "border-info/30")} bg-background/80 shadow-(--shadow-extract-11)`}>
+      <div className={uiStyle("border-b border-border/60 bg-blue-500/[0.04] px-4 py-3", "border-b border-border/60 bg-info-surface px-4 py-3")}>
+        <div className={`text-xs font-semibold uppercase tracking-(--tracking-caps) ${uiStyle("text-blue-700 dark:text-blue-300", "text-info")}`}>
+          {translateInstant("Live Runs")}
+        </div>
         <div className="mt-1 text-xs text-muted-foreground">
           {translateInstant("Uses the shared chat-style run surface from task activity.")}</div>
       </div>
@@ -121,7 +139,7 @@ export function LiveRunWidget({ issueId, companyId }: LiveRunWidgetProps) {
                   <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
                     <Link
                       to={`/agents/${run.agentId}/runs/${run.id}`}
-                      className="inline-flex items-center rounded-full border border-border/70 bg-background/70 px-2 py-1 font-mono hover:border-blue-500/30 hover:text-foreground"
+                      className={`inline-flex items-center rounded-full border border-border/70 bg-background/70 px-2 py-1 font-mono ${uiStyle("hover:border-blue-500/30", "hover:border-info/50")} hover:text-foreground`}
                     >
                       {run.id.slice(0, 8)}
                     </Link>
@@ -135,7 +153,7 @@ export function LiveRunWidget({ issueId, companyId }: LiveRunWidgetProps) {
                     <button
                       onClick={() => handleCancelRun(run.id)}
                       disabled={cancellingRunIds.has(run.id)}
-                      className="inline-flex items-center gap-1 rounded-full border border-red-500/20 bg-red-500/[0.06] px-2.5 py-1 text-(length:--text-micro) font-medium text-red-700 transition-colors hover:bg-red-500/[0.12] dark:text-red-300 disabled:opacity-50"
+                      className={`inline-flex items-center gap-1 rounded-full border ${uiStyle("border-red-500/20 bg-red-500/[0.06] px-2.5 py-1 text-(length:--text-micro) font-medium text-red-700 transition-colors hover:bg-red-500/[0.12] dark:text-red-300", "border-destructive/30 bg-danger-surface px-2.5 py-1 text-(length:--text-micro) font-medium text-destructive transition-colors hover:bg-destructive/15")} disabled:opacity-50`}
                     >
                       <Square className="h-2.5 w-2.5" fill="currentColor" />
                       {cancellingRunIds.has(run.id) ? "Stopping…" : "Stop"}
@@ -143,7 +161,7 @@ export function LiveRunWidget({ issueId, companyId }: LiveRunWidgetProps) {
                   )}
                   <Link
                     to={`/agents/${run.agentId}/runs/${run.id}`}
-                    className="inline-flex items-center gap-1 rounded-full border border-border/70 bg-background/70 px-2.5 py-1 text-(length:--text-micro) font-medium text-blue-700 transition-colors hover:border-blue-500/30 hover:text-blue-600 dark:text-blue-300"
+                    className={`inline-flex items-center gap-1 rounded-full border border-border/70 bg-background/70 px-2.5 py-1 text-(length:--text-micro) font-medium ${uiStyle("text-blue-700 transition-colors hover:border-blue-500/30 hover:text-blue-600 dark:text-blue-300", "text-info transition-colors hover:border-info/50 hover:text-foreground")}`}
                   >
                     {translateInstant("Open run")}<ExternalLink className="h-3 w-3" />
                   </Link>

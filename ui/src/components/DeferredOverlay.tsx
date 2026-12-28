@@ -1,6 +1,6 @@
-import { Component, Suspense, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { captureBrowserException } from "../lib/sentry";
+import { Component, Suspense, useState, type ErrorInfo, type ReactNode } from "react";
+import { reportBrowserException } from "../lib/browser-error-reporter";
 import { PaperclipLoading } from "./AnimatedPaperclipIcon";
 import { Button } from "./ui/button";
 import { Dialog, DialogContent, DialogTitle } from "./ui/dialog";
@@ -18,8 +18,8 @@ function OverlayNotice({ title, onClose, failed = false }: Pick<DeferredOverlayP
     <DialogContent showCloseButton={false} aria-describedby={undefined}>
       <DialogTitle>
         {failed
-          ? t("overlay.couldNotOpen", { title, defaultValue: "Couldn't open {{title}}" })
-          : t("overlay.loading", { title, defaultValue: "Loading {{title}}…" })}
+          ? t("overlay.couldNotOpen", { title: title.toLowerCase(), defaultValue: "Couldn't open {{title}}" })
+          : t("overlay.loading", { title: title.toLowerCase(), defaultValue: "Loading {{title}}…" })}
       </DialogTitle>
       {failed
         ? <p className="text-sm text-muted-foreground">{t("overlay.reloadPrompt", { defaultValue: "Close this window to keep working. Reload the page before trying again." })}</p>
@@ -32,7 +32,9 @@ function OverlayNotice({ title, onClose, failed = false }: Pick<DeferredOverlayP
 class OverlayErrorBoundary extends Component<DeferredOverlayProps, { failed: boolean }> {
   state = { failed: false };
   static getDerivedStateFromError() { return { failed: true }; }
-  componentDidCatch(error: Error) { captureBrowserException(error); }
+  componentDidCatch(error: Error, info: ErrorInfo) {
+    reportBrowserException(error, { boundary: "overlay", componentStack: info.componentStack });
+  }
   render() {
     if (!this.state.failed) return this.props.children;
     return this.props.requested ? <OverlayNotice title={this.props.title} onClose={this.props.onClose} failed /> : null;

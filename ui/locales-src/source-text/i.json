@@ -789,6 +789,16 @@
     "zh-CN": "被打断",
     "reviewedEnglishHash": "132d124d6bb3d811116f98aa03bc474f5783517d4c82635c031745912e62e1c8"
   },
+  "Interrupted by a user": {
+    "en": "Interrupted by a user",
+    "zh-CN": "已由用户中断",
+    "reviewedEnglishHash": "1000cadb0ec253935fb32b729025898831faba5df388c417071b1d3efa389291"
+  },
+  "Interrupted by a user after {{duration}}": {
+    "en": "Interrupted by a user after {{duration}}",
+    "zh-CN": "{{duration}}后由用户中断",
+    "reviewedEnglishHash": "d43469e1de0cd2b851f3f5c36e434ae40cabfcc64c3b90bcd7339f9de8bd7268"
+  },
   "Interrupted by board": {
     "en": "Interrupted by board",
     "zh-CN": "已由董事会中断",

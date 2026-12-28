@@ -214,6 +214,11 @@
     "zh-CN": "受管智能体配置档案",
     "reviewedEnglishHash": "436bfdcad969dec6dc71d18d92ed8a0e84b807fa1908a93806c704712707b458"
   },
+  "Managed Dot runners do not expose workspace access. Turn off workspace access before assigning work.": {
+    "en": "Managed Dot runners do not expose workspace access. Turn off workspace access before assigning work.",
+    "zh-CN": "托管 Dot 运行器不提供工作区访问权限。请在分配任务前关闭工作区访问。",
+    "reviewedEnglishHash": "4f038855a73ac65330b788db8d88d58d641bf79052ace396dcd5143e1763b541"
+  },
   "Managed Environment Only": {
     "en": "Managed Environment Only",
     "zh-CN": "仅使用托管环境",
@@ -723,6 +728,11 @@
     "en": "Moving this item may skip stage automation, review expectations, and configured transition paths. Paperclip will still enforce blockers and other hard safety checks.",
     "zh-CN": "移动此条目可能跳过阶段自动化、预期审核和已配置的流转路径。Paperclip 仍会检查阻塞条件和其他强制安全要求。",
     "reviewedEnglishHash": "cc586aa6e4dc62282fa76dde1877de76253313339b8043d9a5c9349dbfc04802"
+  },
+  "Multiple contributors": {
+    "en": "Multiple contributors",
+    "zh-CN": "多位贡献者",
+    "reviewedEnglishHash": "117ba76b47202c6c8f0b913a25ea78df2016d6f37e4f2f8e2af2f6f84b5eec06"
   },
   "Multiple plugins declare the company settings route": {
     "en": "Multiple plugins declare the company settings route",

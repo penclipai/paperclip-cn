@@ -1,3 +1,4 @@
+import { uiStyle } from "@/lib/ui-refresh";
 import { companyProjectsQuery } from "@/lib/company-projects-query";
 import { isLockedIssueStub } from "@/components/LockedIssueChip";
 import { IssuePullRequestLinks } from "../IssuePullRequestLinks";
@@ -22,11 +23,11 @@ import {
   isArtifactReviewDocumentKey,
   type ExecutionWorkspace,
   type Issue,
-  type IssueLabel,
 } from "@penclipai/shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { accessApi } from "../../api/access";
 import { agentsApi } from "../../api/agents";
+import { agentRuntimeStateQueryOptions } from "../../lib/agent-runtime-state-query";
 import { authApi } from "../../api/auth";
 import { executionWorkspacesApi } from "../../api/execution-workspaces";
 import { instanceSettingsApi } from "../../api/instanceSettings";
@@ -36,12 +37,12 @@ import { useIssueDocuments } from "@/hooks/useIssueDocuments";
 import { useStreamlinedUiEnabled } from "@/hooks/useStreamlinedUiEnabled";
 import { selectArtifactAttachments } from "@/lib/issue-artifacts";
 import { useCompany } from "../../context/CompanyContext";
+import { usePanel } from "../../context/PanelContext";
 import { useSidebar } from "../../context/SidebarContext";
 import { queryKeys } from "../../lib/queryKeys";
 import { ACCOUNT_BOUND_MODEL_DISCOVERY_QUERY_OPTIONS, nativeTaskModelCatalogOptions } from "../../lib/native-model-catalog";
 import { buildCompanyUserInlineOptions, buildCompanyUserLabelMap, buildCompanyUserProfileMap, isAgentTaskTarget } from "../../lib/company-members";
 import { ISSUE_OVERRIDE_ADAPTER_TYPES, type IssueModelLane } from "../../lib/issue-assignee-overrides";
-import { useCloudInstance } from "@/hooks/useCloudInstance";
 import { useCloudHarnessPolicy } from "@/hooks/useCloudHarnessPolicy";
 import { useProjectOrder } from "../../hooks/useProjectOrder";
 import {
@@ -53,7 +54,13 @@ import {
 import { getRecentProjectIds } from "../../lib/recent-projects";
 import { orderItemsBySelectedAndRecent } from "../../lib/recent-selections";
 import { formatAssigneeUserLabel, formatUserLabel } from "../../lib/assignees";
-import { buildExecutionPolicy, stageParticipantValues } from "../../lib/issue-execution-policy";
+import {
+  buildExecutionPolicy,
+  getPendingExecutionStageForUser,
+  stageParticipantValues,
+  statusRequiresExecutionStageDecision,
+} from "../../lib/issue-execution-policy";
+import { ExecutionStageDecisionCard } from "../ExecutionStageDecisionCard";
 import { useExecutionPolicy } from "../../hooks/useExecutionPolicy";
 import {
   areAutomaticMonitorChecksPaused,
@@ -75,7 +82,7 @@ import { SHOW_TASK_PRIORITY_UI } from "../../lib/ui-flags";
 import { Identity } from "../Identity";
 import { ProjectTile } from "../ProjectTile";
 import { IssueReferencePill } from "../IssueReferencePill";
-import { formatDate, formatDateTime, cn, projectUrl, agentUrl } from "../../lib/utils";
+import { formatDate, formatDateTime, cn, projectUrl, agentUrl, issueOriginRoutineId } from "../../lib/utils";
 import { AgentRateLimitPropertyValue } from "../AgentRateLimitGauge";
 import type { IssueExternalObjectGroup } from "../../hooks/useIssueExternalObjects";
 import { timeAgo } from "../../lib/timeAgo";
@@ -111,6 +118,14 @@ import {
 } from "../WorkspaceRuntimeControls";
 import { ExternalObjectRows } from "./external-object-rows";
 import {
+  IssueChannelRow,
+  IssueClaimLeaseRow,
+  IssueProfileAttributionRow,
+  IssueResultSchemaRow,
+  type KvLabelMutationPayload,
+} from "./structured-task-rows";
+import { IssueUnifiedLabelsRow } from "../UnifiedLabels";
+import {
   asRecord,
   compactRecord,
   isMainIssueWorkspace,
@@ -124,6 +139,8 @@ import {
 import { PropertyPicker } from "./property-picker";
 import { PropertyChip, PropertyRow, PropertySection } from "./primitives";
 import { IssueContextUsageRow } from "./context-usage-row";
+import { IssuePrivacySection } from "./IssuePrivacySection";
+import type { ShareSheetImplicitPrincipal } from "../IssueShareSheet";
 import {
   buildWorkspaceSelectionUpdate,
   currentWorkspaceSelection,
@@ -134,7 +151,6 @@ import {
   reusableWorkspaceOptionMatches,
 } from "../../lib/reusable-execution-workspaces";
 import { issueReviewPolicyBadge } from "../../lib/review-policy";
-import { IssueCasesPanel } from "../IssueCasesPanel";
 import { ExpandRelationListButton, RemovableIssueReferencePill } from "./relation-controls";
 import { RoutineOriginRow } from "./routine-origin-row";
 import { Badge } from "@/components/ui/badge";
@@ -144,6 +160,7 @@ import {
   type TaskDetailRelationItem,
 } from "../task-detail/TaskDetailRelationsPanel";
 import { taskStatusIconProps } from "@/lib/task-status-presentation";
+import { ANALYTICS_WORK_CONTENT_CLASS } from "@/lib/analytics/privacy";
 
 function splitMiddleTruncation(value: string): { prefix: string; suffix: string } | null {
   const splitAt = Math.max(value.lastIndexOf("/"), value.lastIndexOf("\\"));
@@ -207,6 +224,8 @@ interface IssuePropertiesProps {
   issueLinkState?: unknown;
   onAddSubIssue?: () => void;
   onUpdate: (data: Record<string, unknown>) => void;
+  onFocusExecutionDecision?: () => void;
+  onSubmitExecutionDecision?: (data: Record<string, unknown>) => Promise<boolean>;
   inline?: boolean;
   /** Whether an agent run is currently in flight on this issue, so the assignee
    * picker can warn that reassigning will interrupt it. */
@@ -222,6 +241,14 @@ interface IssuePropertiesProps {
   sidePanelContentOnly?: boolean;
   /** Overrides the fetched Context row (Storybook fixtures); null hides it. */
   contextUsage?: import("react").ReactNode;
+  canEditKvLabels?: boolean;
+  onUpdateKvLabels?: (
+    payload: KvLabelMutationPayload,
+  ) =>
+    | Promise<{ kvLabels?: Record<string, string> } | void>
+    | { kvLabels?: Record<string, string> }
+    | void;
+  leaseNowMs?: number;
 }
 
 export interface IssuePropertiesDocumentDeepLink {
@@ -232,6 +259,7 @@ export interface IssuePropertiesDocumentDeepLink {
 
 const ISSUE_BLOCKER_SEARCH_LIMIT = 50;
 const ISSUE_PROPERTY_RELATION_PREVIEW_COUNT = 5;
+const ISSUE_PROPERTIES_DETAIL_STALE_TIME_MS = 30_000;
 const STREAMLINED_PANE_TAB_CLASS =
   "task-detail-pane-tab h-7 rounded-md text-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
 
@@ -250,6 +278,8 @@ export function IssueProperties({
   issueLinkState,
   onAddSubIssue,
   onUpdate,
+  onFocusExecutionDecision,
+  onSubmitExecutionDecision,
   inline,
   hasActiveRun = false,
   externalObjects,
@@ -261,13 +291,18 @@ export function IssueProperties({
   documentDeepLink,
   sidePanelContentOnly = false,
   contextUsage,
+  canEditKvLabels = true,
+  onUpdateKvLabels,
+  leaseNowMs,
 }: IssuePropertiesProps) {
   const { t } = useTranslation();
   const policyResult = useExecutionPolicy(issue.executionPolicy);
   const policyAvailable = policyResult.success;
   const executionPolicy = policyResult.success ? policyResult.data : null;
   const { selectedCompanyId } = useCompany();
+  const { panelVisible } = usePanel();
   const { isMobile } = useSidebar();
+  const isPanelSurfaceVisible = Boolean(inline) || panelVisible;
   const queryClient = useQueryClient();
   const companyId = issue.companyId ?? selectedCompanyId;
   const { data: experimentalSettings } = useQuery({
@@ -291,6 +326,7 @@ export function IssueProperties({
   // boundary. Streamlined UI layers new relationship tabs and visual treatment
   // onto master's tabbed task-chat pane without changing that boundary.
   const taskChatShellEnabled = experimentalSettings?.enableClassicTaskInterface !== true;
+  const ownsPaneTabs = taskChatShellEnabled && !sidePanelContentOnly;
   const streamlinedPropertiesEnabled = streamlinedUiEnabled && taskChatShellEnabled;
   // When hosted by the resizable PropertiesPanel, the tab strip portals into
   // the pane's header bar (left of the window controls). The slot only exists
@@ -298,39 +334,66 @@ export function IssueProperties({
   // keep the tab strip in place.
   const [paneHeaderSlot, setPaneHeaderSlot] = useState<HTMLElement | null>(null);
   useEffect(() => {
-    if (!taskChatShellEnabled || inline) {
+    if (!ownsPaneTabs || inline) {
       setPaneHeaderSlot(null);
       return;
     }
     setPaneHeaderSlot(document.getElementById(PROPERTIES_PANE_HEADER_SLOT_ID));
-  }, [taskChatShellEnabled, inline]);
+  }, [ownsPaneTabs, inline]);
   // A Plan tab represents materialized plan content, not merely planning mode.
   // Same query keys as the tab bodies, so these share their cached fetches.
+  // Skip these tab-only queries when a parent (e.g. TaskSidePanel) owns the
+  // side-panel tabs and IssueProperties only renders the Properties body.
   const { data: paneTabPlanDocument } = useIssuePlanDocument(
-    taskChatShellEnabled ? issue.id : null,
+    ownsPaneTabs ? issue.id : null,
   );
+  const { data: paneTabDocuments } = useIssueDocuments(
+    ownsPaneTabs ? issue.id : null,
+    { enabled: ownsPaneTabs && issue.documentSummaries === undefined },
+  );
+  // Proxy `artifact-review-*` documents surface only through their Work
+  // product row, so they must not summon the Plan or Documents surfaces.
+  const issueDocumentsList = paneTabDocuments ?? issue.documentSummaries;
+  const paneTabStandaloneDocuments = (issueDocumentsList ?? []).filter(
+    (doc) => !isArtifactReviewDocumentKey(doc.key),
+  );
+  const hasKnownPlanDocument =
+    Boolean(paneTabPlanDocument)
+    || Boolean(issue.planDocument)
+    || Boolean(issueDocumentsList?.some((doc) => doc.key === "plan"));
+  const hasPlanOrStandaloneDoc =
+    Boolean(paneTabPlanDocument) || paneTabStandaloneDocuments.length > 0;
+  const [paneTab, setPaneTab] = useState<IssuePaneTab>(() => (
+    ownsPaneTabs && (hasKnownPlanDocument || hasPlanOrStandaloneDoc)
+      ? "plans"
+      : "properties"
+  ));
+  const [closedPaneTabs, setClosedPaneTabs] = useState<Set<IssuePaneTab>>(() => new Set());
+  const shouldFetchAcceptedPlans =
+    ownsPaneTabs
+    && isPanelSurfaceVisible
+    && (hasKnownPlanDocument || (hasPlanOrStandaloneDoc && paneTab === "plans" && !closedPaneTabs.has("plans")));
   const { data: paneTabAcceptedPlans } = useQuery({
     queryKey: queryKeys.issues.acceptedPlanDecompositions(issue.id),
     queryFn: () => issuesApi.listAcceptedPlanDecompositions(issue.id),
-    enabled: taskChatShellEnabled,
+    enabled: shouldFetchAcceptedPlans,
+    staleTime: ISSUE_PROPERTIES_DETAIL_STALE_TIME_MS,
+    refetchOnWindowFocus: false,
   });
   const { data: paneTabAttachments } = useQuery({
     queryKey: queryKeys.issues.attachments(issue.id),
     queryFn: () => issuesApi.listAttachments(issue.id),
-    enabled: taskChatShellEnabled,
+    enabled: ownsPaneTabs,
   });
-  const { data: paneTabWorkProducts, isError: workProductsError, refetch: refetchWorkProducts } = useIssueWorkProducts(issue.id);
+  const { data: paneTabWorkProducts, isError: workProductsError, refetch: refetchWorkProducts } = useIssueWorkProducts(
+    issue.id,
+    { enableProviderRefresh: false },
+  );
   const pullRequests = useMemo(() => getIssuePullRequests(paneTabWorkProducts), [paneTabWorkProducts]);
   const remainingExternalObjects = useMemo(() => {
     const identities = new Set(pullRequests.map((product) => pullRequestIdentity(pullRequestHref(product))).filter(Boolean));
     return externalObjects?.filter((entry) => !identities.has(pullRequestIdentity(entry.pill.url)));
   }, [externalObjects, pullRequests]);
-  const { data: paneTabDocuments } = useIssueDocuments(taskChatShellEnabled ? issue.id : null);
-  // Proxy `artifact-review-*` documents surface only through their Work
-  // product row, so they must not summon the Plan or Documents surfaces.
-  const paneTabStandaloneDocuments = (paneTabDocuments ?? []).filter(
-    (doc) => !isArtifactReviewDocumentKey(doc.key),
-  );
   const hasPlanTab =
     Boolean(paneTabPlanDocument)
     || (paneTabAcceptedPlans?.length ?? 0) > 0
@@ -342,8 +405,6 @@ export function IssueProperties({
     (paneTabWorkProducts?.length ?? 0) > 0
     || paneTabStandaloneDocuments.length > 0
     || selectArtifactAttachments(paneTabAttachments, paneTabWorkProducts).length > 0;
-  const [paneTab, setPaneTab] = useState<IssuePaneTab>("properties");
-  const [closedPaneTabs, setClosedPaneTabs] = useState<Set<IssuePaneTab>>(() => new Set());
   // Once a plan document exists, surface it: switch the pane to the Plan tab so
   // the write-up is exposed alongside the plan-approval card, instead of leaving
   // the user on Properties. Only auto-switch until the user picks a tab by hand —
@@ -357,10 +418,10 @@ export function IssueProperties({
     setClosedPaneTabs(new Set());
   }, [issue.id]);
   useEffect(() => {
-    if (hasPlanTab && !paneTabUserChosenRef.current) {
+    if (ownsPaneTabs && hasPlanTab && !paneTabUserChosenRef.current) {
       setPaneTab("plans");
     }
-  }, [hasPlanTab]);
+  }, [ownsPaneTabs, hasPlanTab]);
   useEffect(() => {
     if (!documentDeepLink) return;
     const targetTab = documentDeepLink.tab;
@@ -405,12 +466,7 @@ export function IssueProperties({
   const [monitorOpen, setMonitorOpen] = useState(false);
   const [monitorDetailsOpen, setMonitorDetailsOpen] = useState(false);
   const [scheduledRetryOpen, setScheduledRetryOpen] = useState(false);
-  const [labelsOpen, setLabelsOpen] = useState(false);
   const [assigneeOptionsOpen, setAssigneeOptionsOpen] = useState(false);
-  const [labelSearch, setLabelSearch] = useState("");
-  const [newLabelName, setNewLabelName] = useState("");
-  // token-extraction: allowlisted — color-picker seed state, persisted into label-create payload; a var() string would break that payload.
-  const [newLabelColor, setNewLabelColor] = useState("#6366f1");
   const [monitorAtInput, setMonitorAtInput] = useState(() => toDateTimeLocalValue(executionPolicy?.monitor?.nextCheckAt));
   const [monitorNotesInput, setMonitorNotesInput] = useState(executionPolicy?.monitor?.notes ?? "");
   const [monitorServiceInput, setMonitorServiceInput] = useState(executionPolicy?.monitor?.serviceName ?? "");
@@ -433,28 +489,24 @@ export function IssueProperties({
   const { data: session } = useQuery({
     queryKey: queryKeys.auth.session,
     queryFn: () => authApi.getSession(),
+    staleTime: 60_000,
+    refetchOnWindowFocus: false,
   });
   const currentUserId = session?.user?.id ?? session?.session?.userId;
 
   const { data: agents } = useQuery({
     queryKey: queryKeys.agents.list(companyId!),
-    queryFn: () => agentsApi.list(companyId!),
+    queryFn: ({ signal }) => agentsApi.list(companyId!, { signal }),
     enabled: !!companyId,
+    staleTime: 60_000,
+    refetchOnWindowFocus: false,
   });
-  const assigneeRuntimeAgentId = issue.assigneeAgentId ?? null;
-  const { data: assigneeRuntimeState, isLoading: assigneeRuntimeStateLoading } = useQuery({
-    queryKey: queryKeys.agents.runtimeState(assigneeRuntimeAgentId ?? ""),
-    queryFn: () => agentsApi.runtimeState(assigneeRuntimeAgentId!, companyId ?? undefined),
-    // Optional detail: a 403 for board users without agent management access
-    // is not retried by the shared policy and simply hides the row.
-    enabled: !!assigneeRuntimeAgentId && !!companyId,
-  });
-  const assigneeRateLimits = readProviderRateLimits(assigneeRuntimeState?.stateJson);
-  const assigneeRateLimitAgent = assigneeRuntimeAgentId ? agents?.find((agent) => agent.id === assigneeRuntimeAgentId) : null;
   const { data: companyMembers } = useQuery({
     queryKey: queryKeys.access.companyUserDirectory(companyId!),
-    queryFn: () => accessApi.listUserDirectory(companyId!),
+    queryFn: ({ signal }) => accessApi.listUserDirectory(companyId!, { signal }),
     enabled: !!companyId,
+    staleTime: 60_000,
+    refetchOnWindowFocus: false,
   });
   const { data: projects } = useQuery({
     ...companyProjectsQuery(companyId!, { includeArchived: true }),
@@ -474,51 +526,33 @@ export function IssueProperties({
     queryKey: queryKeys.issues.labels(companyId!),
     queryFn: () => issuesApi.listLabels(companyId!),
     enabled: !!companyId,
+    staleTime: 60_000,
+    refetchOnWindowFocus: false,
   });
 
   const { data: allIssues, isFetching: isFetchingIssuePickerIssues } = useQuery({
     queryKey: queryKeys.issues.list(companyId!),
-    queryFn: () => issuesApi.list(companyId!),
+    queryFn: ({ signal }) => issuesApi.list(companyId!, undefined, { signal }),
     enabled: !!companyId && (parentOpen || (blockedByOpen && normalizedBlockedBySearch.length === 0)),
+    staleTime: 30_000,
   });
 
   const { data: searchedBlockedByIssues, isFetching: isFetchingSearchedBlockedByIssues } = useQuery({
     queryKey: companyId
       ? queryKeys.issues.search(companyId, normalizedBlockedBySearch, undefined, ISSUE_BLOCKER_SEARCH_LIMIT)
       : ["issues", "blocker-search", normalizedBlockedBySearch, ISSUE_BLOCKER_SEARCH_LIMIT],
-    queryFn: () => issuesApi.list(companyId!, {
-      q: normalizedBlockedBySearch,
-      limit: ISSUE_BLOCKER_SEARCH_LIMIT,
-    }),
+    queryFn: ({ signal }) => issuesApi.list(companyId!, { q: normalizedBlockedBySearch, limit: ISSUE_BLOCKER_SEARCH_LIMIT }, { signal }),
     enabled: !!companyId && blockedByOpen && normalizedBlockedBySearch.length > 0,
+    staleTime: 30_000,
   });
 
   const { data: searchedParentIssues, isFetching: isFetchingSearchedParentIssues } = useQuery({
     queryKey: companyId
       ? queryKeys.issues.search(companyId, normalizedParentSearch, undefined, ISSUE_BLOCKER_SEARCH_LIMIT)
       : ["issues", "blocker-search", normalizedParentSearch, ISSUE_BLOCKER_SEARCH_LIMIT],
-    queryFn: () => issuesApi.list(companyId!, {
-      q: normalizedParentSearch,
-      limit: ISSUE_BLOCKER_SEARCH_LIMIT,
-    }),
+    queryFn: ({ signal }) => issuesApi.list(companyId!, { q: normalizedParentSearch, limit: ISSUE_BLOCKER_SEARCH_LIMIT }, { signal }),
     enabled: !!companyId && parentOpen && normalizedParentSearch.length > 0,
-  });
-
-  const createLabel = useMutation({
-    mutationFn: (data: { name: string; color: string }) => issuesApi.createLabel(companyId!, data),
-    onSuccess: async (created) => {
-      queryClient.setQueryData<IssueLabel[] | undefined>(
-        queryKeys.issues.labels(companyId!),
-        (current) => {
-          if (!current) return [created];
-          if (current.some((label) => label.id === created.id)) return current;
-          return [...current, created];
-        },
-      );
-      onUpdate({ labelIds: [...(issue.labelIds ?? []), created.id] });
-      void queryClient.invalidateQueries({ queryKey: queryKeys.issues.labels(companyId!) });
-      setNewLabelName("");
-    },
+    staleTime: 30_000,
   });
 
   const unarchiveFromInbox = useMutation({
@@ -541,14 +575,6 @@ export function IssueProperties({
     },
   });
 
-  const toggleLabel = (labelId: string) => {
-    const ids = issue.labelIds ?? [];
-    const next = ids.includes(labelId)
-      ? ids.filter((id) => id !== labelId)
-      : [...ids, labelId];
-    onUpdate({ labelIds: next });
-  };
-
   const agentName = (id: string | null) => {
     if (!id || !agents) return null;
     const agent = agents.find((a) => a.id === id);
@@ -564,6 +590,7 @@ export function IssueProperties({
     ? orderedProjects.find((project) => project.id === issue.projectId) ?? null
     : null;
   const issueProject = issue.project ?? currentProject;
+  const originRoutineId = issueOriginRoutineId(issue);
   const { visible: workspaceIsolationControlsVisible } = useWorkspaceIsolationControls();
   const workspacePickerEligible = workspaceIsolationControlsVisible && experimentalSettings?.enableIsolatedWorkspaces === true
     && Boolean(issueProject?.executionWorkspacePolicy?.enabled);
@@ -730,6 +757,29 @@ export function IssueProperties({
     })) ?? [],
     [issue.relatedWork?.inbound],
   );
+  const hasSubtasksTab = streamlinedPropertiesEnabled && childIssues.length > 0;
+  const hasReferencesTab = streamlinedPropertiesEnabled
+    && (panelReferencedTasks.length > 0 || panelMentionedInTasks.length > 0);
+  const activePaneTab: IssuePaneTab =
+    (paneTab === "plans" && !hasPlanTab)
+    || (paneTab === "artifacts" && !hasArtifactsTab)
+    || (paneTab === "subtasks" && !hasSubtasksTab)
+    || (paneTab === "references" && !hasReferencesTab)
+    || closedPaneTabs.has(paneTab)
+      ? "properties"
+      : paneTab;
+  const propertiesTabActive = !ownsPaneTabs || activePaneTab === "properties";
+  const assigneeRuntimeAgentId = issue.assigneeAgentId ?? null;
+  const { data: assigneeRuntimeState, isLoading: assigneeRuntimeStateLoading } = useQuery(
+    agentRuntimeStateQueryOptions({
+      agentId: assigneeRuntimeAgentId,
+      companyId,
+      enabled: Boolean(companyId && propertiesTabActive && isPanelSurfaceVisible),
+      staleTime: ISSUE_PROPERTIES_DETAIL_STALE_TIME_MS,
+    }),
+  );
+  const assigneeRateLimits = readProviderRateLimits(assigneeRuntimeState?.stateJson);
+  const assigneeRateLimitAgent = assigneeRuntimeAgentId ? agents?.find((agent) => agent.id === assigneeRuntimeAgentId) : null;
   const projectLink = (id: string | null) => {
     if (!id) return null;
     const project = projects?.find((p) => p.id === id) ?? null;
@@ -750,6 +800,35 @@ export function IssueProperties({
     () => buildCompanyUserProfileMap(companyMembers?.users),
     [companyMembers?.users],
   );
+  const privacyImplicitPrincipals = useMemo<ShareSheetImplicitPrincipal[]>(() => {
+    const list: ShareSheetImplicitPrincipal[] = [];
+    const seen = new Set<string>();
+    const pushUser = (userId: string | null | undefined, roleLabel: string) => {
+      if (!userId || seen.has(`user:${userId}`)) return;
+      seen.add(`user:${userId}`);
+      const profile = userProfileMap.get(userId);
+      list.push({
+        id: `user:${userId}`,
+        displayName: profile?.label ?? userId.slice(0, 5),
+        roleLabel,
+        avatarUrl: profile?.image ?? null,
+      });
+    };
+    const pushAgent = (agentId: string | null | undefined, roleLabel: string) => {
+      if (!agentId || seen.has(`agent:${agentId}`)) return;
+      seen.add(`agent:${agentId}`);
+      const agent = (agents ?? []).find((candidate) => candidate.id === agentId);
+      list.push({
+        id: `agent:${agentId}`,
+        displayName: agent?.name ?? agentId.slice(0, 8),
+        roleLabel,
+      });
+    };
+    pushUser(issue.responsibleUserId, "Owner");
+    pushAgent(issue.assigneeAgentId, "Assignee");
+    pushUser(issue.assigneeUserId, "Assignee");
+    return list;
+  }, [agents, issue.assigneeAgentId, issue.assigneeUserId, issue.responsibleUserId, userProfileMap]);
   const otherUserOptions = useMemo(
     () => buildCompanyUserInlineOptions(companyMembers?.users, { excludeUserIds: [currentUserId, issue.createdByUserId] }),
     [companyMembers?.users, currentUserId, issue.createdByUserId],
@@ -762,10 +841,9 @@ export function IssueProperties({
   const assigneeAdapterType = assignee?.adapterType ?? null;
   const assigneeAdapterOverrides = issue.assigneeAdapterOverrides ?? null;
   const showAssigneeAdapterOptions = assigneeAdapterOverrides !== null;
-  const cloud = Boolean(useCloudInstance());
   const harnessPolicy = useCloudHarnessPolicy();
   const supportsAssigneeOverrides = Boolean(
-    assigneeAdapterType && (!cloud || harnessPolicy.isCloudHarnessAllowed(assigneeAdapterType, assignee?.adapterConfig))
+    assigneeAdapterType && harnessPolicy.isCloudHarnessAllowed(assigneeAdapterType, assignee?.adapterConfig)
       && (ISSUE_OVERRIDE_ADAPTER_TYPES.has(assigneeAdapterType) || nativeCatalog),
   );
   const assigneeOverrideLane = overrideLane(assigneeAdapterOverrides);
@@ -1118,6 +1196,11 @@ export function IssueProperties({
     }
     return `${stageLabel} pending${participantLabel ? ` with ${participantLabel}` : ""}`;
   })();
+  const pendingExecutionStage = useMemo(
+    () => getPendingExecutionStageForUser(issue, currentUserId),
+    [issue, currentUserId],
+  );
+  const inlineExecutionDecisionNoteRef = useRef<HTMLTextAreaElement | null>(null);
   useEffect(() => {
     setMonitorAtInput(toDateTimeLocalValue(executionPolicy?.monitor?.nextCheckAt));
     setMonitorNotesInput(executionPolicy?.monitor?.notes ?? "");
@@ -1210,18 +1293,6 @@ export function IssueProperties({
   ) : (
     <span className="text-sm text-muted-foreground">{t("common.none", { defaultValue: "None" })}</span>
   );
-  const labelsExtra = !streamlinedPropertiesEnabled && (issue.labelIds ?? []).length > 0 ? (
-    <button
-      type="button"
-      className="inline-flex items-center gap-1 rounded-full border border-border px-2 py-0.5 text-xs text-muted-foreground transition-colors hover:bg-accent/50 hover:text-foreground"
-      onClick={() => setLabelsOpen(true)}
-      aria-label={t("Add label", { defaultValue: "Add label" })}
-      title={t("Add label", { defaultValue: "Add label" })}
-    >
-      <Plus className="h-3 w-3" />
-      {t("Add label", { defaultValue: "Add label" })}
-    </button>
-  ) : undefined;
   const watchdogContent = (
     <div className="space-y-3 p-2">
       <div className="space-y-1.5">
@@ -1609,13 +1680,13 @@ export function IssueProperties({
       <div className="flex flex-col gap-2 md:flex-row">
         <input
           type="datetime-local"
-          className="rounded-md border border-border bg-transparent px-2 py-1 text-xs"
+          className={`rounded-md border ${uiStyle("border-border", "field-outline")} bg-transparent px-2 py-1 text-xs`}
           value={monitorAtInput}
           onChange={(e) => setMonitorAtInput(e.target.value)}
         />
         <input
           type="text"
-          className="min-w-0 flex-1 rounded-md border border-border bg-transparent px-2 py-1 text-xs"
+          className={`min-w-0 flex-1 rounded-md border ${uiStyle("border-border", "field-outline")} bg-transparent px-2 py-1 text-xs`}
           placeholder={t("issueProperties.recheckPlaceholder", { defaultValue: "What should the agent re-check?" })}
           value={monitorNotesInput}
           onChange={(e) => setMonitorNotesInput(e.target.value)}
@@ -1624,7 +1695,7 @@ export function IssueProperties({
       <div className="flex flex-col gap-2 md:flex-row">
         <input
           type="text"
-          className="min-w-0 flex-1 rounded-md border border-border bg-transparent px-2 py-1 text-xs"
+          className={`min-w-0 flex-1 rounded-md border ${uiStyle("border-border", "field-outline")} bg-transparent px-2 py-1 text-xs`}
           placeholder={t("issueProperties.externalServicePlaceholder", { defaultValue: "External service" })}
           value={monitorServiceInput}
           onChange={(e) => setMonitorServiceInput(e.target.value)}
@@ -1650,107 +1721,6 @@ export function IssueProperties({
         </div>
       </div>
     </div>
-  );
-
-  const selectedIssueLabels = useMemo(() => {
-    const selectedIds = issue.labelIds ?? [];
-    if (selectedIds.length === 0) return issue.labels ?? [];
-
-    const labelById = new Map<string, IssueLabel>();
-    for (const label of labels ?? []) labelById.set(label.id, label);
-    for (const label of issue.labels ?? []) labelById.set(label.id, label);
-
-    return selectedIds
-      .map((id) => labelById.get(id))
-      .filter((label): label is IssueLabel => Boolean(label));
-  }, [issue.labelIds, issue.labels, labels]);
-
-  const labelsTrigger = selectedIssueLabels.length > 0 ? (
-    <div className="flex min-w-0 flex-col items-start gap-1">
-      {selectedIssueLabels.slice(0, 3).map((label) => (
-        <PropertyChip
-          key={label.id}
-          className="border-0"
-          style={{
-            backgroundColor: `${label.color}22`,
-            color: label.color,
-          }}
-        >
-          {label.name}
-        </PropertyChip>
-      ))}
-      {selectedIssueLabels.length > 3 && (
-        <Badge variant="outline" className="border-border text-muted-foreground">
-          +{selectedIssueLabels.length - 3} {t("issueProperties.more", { defaultValue: "more" })}
-        </Badge>
-      )}
-    </div>
-  ) : (
-    <span className="text-sm text-muted-foreground">{t("common.none", { defaultValue: "None" })}</span>
-  );
-  const labelsContent = (
-    <>
-      <input
-        className="w-full px-2 py-1.5 text-xs bg-transparent outline-none border-b border-border mb-1 placeholder:text-muted-foreground/50"
-        placeholder={t("issueProperties.searchLabels", { defaultValue: "Search labels..." })}
-        value={labelSearch}
-        onChange={(e) => setLabelSearch(e.target.value)}
-        autoFocus={!inline}
-      />
-      <div className="max-h-44 overflow-y-auto overscroll-contain space-y-0.5">
-        {(labels ?? [])
-          .filter((label) => {
-            if (!labelSearch.trim()) return true;
-            return label.name.toLowerCase().includes(labelSearch.toLowerCase());
-          })
-          .map((label) => {
-            const selected = (issue.labelIds ?? []).includes(label.id);
-            return (
-              <button
-                key={label.id}
-                className={cn(
-                  "flex items-center gap-2 w-full px-2 py-1.5 text-xs rounded hover:bg-accent/50 text-left",
-                  selected && "bg-accent"
-                )}
-                onClick={() => toggleLabel(label.id)}
-              >
-                <span className="h-2.5 w-2.5 rounded-full shrink-0" style={{ backgroundColor: label.color }} />
-                <span className="truncate flex-1">{label.name}</span>
-                {selected && <Check className="h-3.5 w-3.5 shrink-0 text-foreground" aria-hidden="true" />}
-              </button>
-            );
-          })}
-      </div>
-      <div className="mt-2 border-t border-border pt-2 space-y-1">
-        <div className="flex items-center gap-1">
-          <input
-            className="h-7 w-7 p-0 rounded bg-transparent"
-            type="color"
-            value={newLabelColor}
-            onChange={(e) => setNewLabelColor(e.target.value)}
-          />
-          <input
-            className="flex-1 px-2 py-1.5 text-xs bg-transparent outline-none rounded placeholder:text-muted-foreground/50"
-            placeholder={t("issueProperties.newLabel", { defaultValue: "New label" })}
-            value={newLabelName}
-            onChange={(e) => setNewLabelName(e.target.value)}
-          />
-        </div>
-        <button
-          className="flex items-center justify-center gap-1.5 w-full px-2 py-1.5 text-xs rounded border border-border hover:bg-accent/50 disabled:opacity-50"
-          disabled={!newLabelName.trim() || createLabel.isPending}
-          onClick={() =>
-            createLabel.mutate({
-              name: newLabelName.trim(),
-              color: newLabelColor,
-            })
-          }
-        >
-          <Plus className="h-3 w-3" />
-          {createLabel.isPending ? "Creating…" : "Create label"}
-        </button>
-      </div>
-    </>
   );
 
   const assigneeTrigger = assignee ? (
@@ -1899,7 +1869,7 @@ export function IssueProperties({
         ) : null}
         {visibleUserOptions.length > 0 ? (
           <>
-            {sectionHeader(t("issueProperties.boardUsers", { defaultValue: "Board users" }))}
+            {sectionHeader("Users")}
             {visibleUserOptions.map((option) => renderAssigneeOption(option))}
           </>
         ) : null}
@@ -2010,6 +1980,7 @@ export function IssueProperties({
         color={issueProject?.color ?? null}
         icon={issueProject?.icon ?? null}
         size="sm"
+        appearance="icon"
       />
       <span className="text-sm truncate min-w-0" title={projectName(issue.projectId)}>{projectName(issue.projectId)}</span>
     </>
@@ -2343,7 +2314,7 @@ export function IssueProperties({
             <StatusIcon {...taskStatusIconProps(child)} className="h-3 w-3" />
             <span className="min-w-0 truncate">
               {child.identifier ? `${child.identifier} ` : ""}
-              {child.title}
+              <span className={ANALYTICS_WORK_CONTENT_CLASS}>{child.title}</span>
             </span>
           </Link>
         )) : (
@@ -2380,7 +2351,20 @@ export function IssueProperties({
             {...taskStatusIconProps(issue)}
             glyphContainerClassName="inline-flex size-6 shrink-0 items-center justify-center"
             blockerAttention={issue.blockerAttention}
-            onChange={(status) => onUpdate({ status })}
+            onChange={(status) => {
+              if (statusRequiresExecutionStageDecision(status, pendingExecutionStage)) {
+                if (onFocusExecutionDecision) {
+                  onFocusExecutionDecision();
+                  return;
+                }
+                if (onSubmitExecutionDecision) {
+                  inlineExecutionDecisionNoteRef.current?.scrollIntoView?.({ block: "nearest" });
+                  inlineExecutionDecisionNoteRef.current?.focus();
+                  return;
+                }
+              }
+              onUpdate({ status });
+            }}
             showLabel
           />
         </PropertyRow>
@@ -2464,20 +2448,26 @@ export function IssueProperties({
           {projectContent}
         </PropertyPicker>
 
-        <PropertyPicker
-          inline={inline}
-          label={t("issueProperties.labels", { defaultValue: "Labels" })}
-          open={labelsOpen}
-          onOpenChange={(open) => { setLabelsOpen(open); if (!open) setLabelSearch(""); }}
-          triggerContent={labelsTrigger}
-          triggerClassName="min-w-0 max-w-full"
-          popoverClassName="w-64"
-          extra={labelsExtra}
-          stacked
-        >
-          {labelsContent}
-        </PropertyPicker>
+        <IssueUnifiedLabelsRow
+          issue={issue}
+          companyId={companyId}
+          catalog={labels}
+          canEdit={canEditKvLabels}
+          onUpdateKvLabels={onUpdateKvLabels}
+          onUpdateLegacyIssue={onUpdate}
+        />
+
+        <IssueChannelRow issue={issue} />
       </PropertySection>
+
+      <IssuePrivacySection
+        issue={issue}
+        companyId={companyId}
+        currentUserId={currentUserId}
+        implicitPrincipals={privacyImplicitPrincipals}
+        streamlined={streamlinedPropertiesEnabled}
+        isPanelSurfaceVisible={isPanelSurfaceVisible}
+      />
 
       <PropertySection title={t("issueProperties.relationships", { defaultValue: "Relationships" })} streamlined={streamlinedPropertiesEnabled}>
         <PropertyPicker
@@ -2496,8 +2486,8 @@ export function IssueProperties({
           {parentContent}
         </PropertyPicker>
 
-        {issue.originKind === "routine_execution" && issue.originId ? (
-          <RoutineOriginRow routineId={issue.originId} />
+        {originRoutineId ? (
+          <RoutineOriginRow routineId={originRoutineId} />
         ) : null}
 
         {streamlinedPropertiesEnabled ? (
@@ -2663,6 +2653,13 @@ export function IssueProperties({
       </PropertySection>
 
       <PropertySection title={t("issueProperties.execution", { defaultValue: "Execution" })} streamlined={streamlinedPropertiesEnabled}>
+        <IssueClaimLeaseRow
+          issue={issue}
+          resolveAgentName={(id) => agentName(id)}
+          resolveUserName={(id) => actualUserLabel(id)}
+          nowMs={leaseNowMs}
+        />
+        <IssueResultSchemaRow issue={issue} />
         {/* Read-only: agents set the policy, the board does not. */}
         {reviewPolicyBadge ? (
           <PropertyRow label={t("inbox.approvals", { defaultValue: "Approvals" })}>
@@ -2723,6 +2720,32 @@ export function IssueProperties({
           </PropertyRow>
         )}
 
+        {pendingExecutionStage ? (
+          onFocusExecutionDecision ? (
+            <PropertyRow label="">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={onFocusExecutionDecision}
+                data-testid="issue-properties-execution-decision-action"
+              >
+                Record decision
+              </Button>
+            </PropertyRow>
+          ) : onSubmitExecutionDecision ? (
+            <div className="pt-1.5">
+              <ExecutionStageDecisionCard
+                issue={issue}
+                currentUserId={currentUserId}
+                onSubmit={onSubmitExecutionDecision}
+                noteRef={inlineExecutionDecisionNoteRef}
+                variant="compact"
+              />
+            </div>
+          ) : null
+        ) : null}
+
         {showScheduledRetryRow && scheduledRetry?.scheduledRetryReason === "workspace_busy" ? (
           <PropertyRow label={t("issueProperties.workspace", { defaultValue: "Workspace" })}>
             <span className="text-sm text-muted-foreground">{t("Waiting for workspace", { defaultValue: "Waiting for workspace" })}</span>
@@ -2730,6 +2753,14 @@ export function IssueProperties({
         ) : showScheduledRetryRow && scheduledRetry?.scheduledRetryReason === "environment_provider_wait" ? (
           <PropertyRow label="Sandbox">
             <span className="text-sm text-muted-foreground">Waiting for the provider</span>
+          </PropertyRow>
+        ) : showScheduledRetryRow && scheduledRetry?.scheduledRetryReason === "runtime_update_wait" ? (
+          <PropertyRow label="Computer">
+            <span className="text-sm text-muted-foreground">Waiting for update</span>
+          </PropertyRow>
+        ) : showScheduledRetryRow && scheduledRetry?.scheduledRetryReason === "runner_revision_wait" ? (
+          <PropertyRow label="Runner">
+            <span className="text-sm text-muted-foreground">Waiting for update</span>
           </PropertyRow>
         ) : showScheduledRetryRow && scheduledRetryContent ? (
           <PropertyPicker
@@ -2961,7 +2992,13 @@ export function IssueProperties({
       ) : null}
 
       <PropertySection title={t("issueProperties.about", { defaultValue: "About" })} streamlined={streamlinedPropertiesEnabled}>
-        {originatingActor ? (
+        {issue.createdByProfile?.trim() && !issue.createdByAgentId ? (
+          <IssueProfileAttributionRow
+            createdByProfile={issue.createdByProfile}
+            createdByUserId={issue.createdByUserId}
+            resolvedHumanLabel={creatorUserLabel ?? originatingUserProfile?.label ?? null}
+          />
+        ) : originatingActor ? (
           <PropertyRow label={t("issueProperties.originating", { defaultValue: "Originating" })}>
             {originatingActor.kind === "agent" ? (
               <Link
@@ -3066,21 +3103,12 @@ export function IssueProperties({
           </PropertyRow>
         )}
       </PropertySection>
-
-      {/* Experimental Cases rail (PAP-12969) — self-gates on the flag and
-          renders nothing when no cases are linked. */}
-      <div className="pt-3">
-        <IssueCasesPanel issueId={issue.id} />
-      </div>
     </div>
   );
 
   // Classic Task Interface ON: the legacy stacked pane, byte-for-byte.
-  if (!taskChatShellEnabled || sidePanelContentOnly) return propertiesBody;
+  if (!ownsPaneTabs) return propertiesBody;
 
-  const hasSubtasksTab = streamlinedPropertiesEnabled && childIssues.length > 0;
-  const hasReferencesTab = streamlinedPropertiesEnabled
-    && (panelReferencedTasks.length > 0 || panelMentionedInTasks.length > 0);
   const availablePaneTabs: IssuePaneTabDescriptor[] = [
     { value: "properties", label: t("issueProperties.properties", { defaultValue: "Properties" }), closable: false },
     ...(hasSubtasksTab
@@ -3135,14 +3163,6 @@ export function IssueProperties({
   // portals keep React context, so the Tabs root still drives it.
   // Fall back to Properties if the selected tab's content went away (or the
   // selection was made on another issue).
-  const activePaneTab =
-    (paneTab === "plans" && !hasPlanTab)
-    || (paneTab === "artifacts" && !hasArtifactsTab)
-    || (paneTab === "subtasks" && !hasSubtasksTab)
-    || (paneTab === "references" && !hasReferencesTab)
-    || closedPaneTabs.has(paneTab)
-      ? "properties"
-      : paneTab;
   const closePaneTab = (value: IssuePaneTab) => {
     if (value === "properties") return;
     paneTabUserChosenRef.current = true;

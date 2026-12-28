@@ -1,6 +1,6 @@
 import { useTranslation } from "react-i18next";
 import { translateInstant } from "@/i18n";
-import { useCallback, useEffect } from "react";
+import { useCallback, useEffect, useMemo } from "react";
 import { History } from "lucide-react";
 import { useSearchParams } from "@/lib/router";
 import { useCompany } from "../../context/CompanyContext";
@@ -23,12 +23,16 @@ export function CompanyActivity() {
   const { selectedCompanyId } = useCompany();
   const { setBreadcrumbs } = useBreadcrumbs();
   const [searchParams, setSearchParams] = useSearchParams();
-  const scope = auditScopeFromSearchParams(searchParams);
+  const searchKey = searchParams.toString();
+  const scope = useMemo(() => auditScopeFromSearchParams(new URLSearchParams(searchKey)), [searchKey]);
+  const lockedEntity = useMemo(
+    () => (scope.entityType && scope.entityId ? { type: scope.entityType, id: scope.entityId } : undefined),
+    [scope.entityId, scope.entityType],
+  );
   const mode: AuditFeedMode = searchParams.get("mode") === "agents" ? "agents" : "all";
   const actionParam = searchParams.get("action");
   const actionDomain = [
     "issue.",
-    "case.",
     "agent.",
     "heartbeat.",
     "approval.",
@@ -80,15 +84,6 @@ export function CompanyActivity() {
     }, { replace: true });
   }, [setSearchParams]);
 
-  const handleEntityIdChange = useCallback((next: string) => {
-    setSearchParams((current) => {
-      const params = new URLSearchParams(current);
-      if (next.trim()) params.set("entityId", next);
-      else params.delete("entityId");
-      return params;
-    }, { replace: true });
-  }, [setSearchParams]);
-
   const handleClearFilters = useCallback(() => {
     setSearchParams((current) => {
       const params = new URLSearchParams(current);
@@ -114,10 +109,8 @@ export function CompanyActivity() {
       onActionDomainChange={handleActionDomainChange}
       entityType={scope.entityType ?? "__all"}
       onEntityTypeChange={handleEntityTypeChange}
-      entityId={scope.entityId ?? ""}
-      onEntityIdChange={handleEntityIdChange}
       onClearFilters={handleClearFilters}
-      lockedEntity={scope.entityType && scope.entityId ? { type: scope.entityType, id: scope.entityId } : undefined}
+      lockedEntity={lockedEntity}
     />
   );
 }

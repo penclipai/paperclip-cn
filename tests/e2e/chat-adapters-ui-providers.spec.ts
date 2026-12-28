@@ -79,6 +79,8 @@ test.describe("native chat adapter UI", () => {
     await page.goto(`/${seed.prefix}/apps/chat/connect?provider=slack&purpose=chat`);
     await selectMaya(page);
     await expect(page.getByRole("navigation", { name: "Connection setup progress" }).getByRole("button")).toHaveCount(2);
+    await expect(page.getByRole("button", { name: "Pick another workspace", exact: true })).toBeVisible();
+    await page.getByRole("button", { name: "Continue", exact: true }).click();
     await expect(page.getByRole("heading", { name: "Send a message to your agent", exact: true })).toBeVisible();
     await expect(page.getByLabel("App configuration access token", { exact: true })).toHaveCount(0);
     await expect(page.getByLabel("Signing Secret", { exact: true })).toHaveCount(0);
@@ -112,6 +114,7 @@ test.describe("native chat adapter UI", () => {
     });
     await page.context().route("https://slack.test/manager-consent", route => route.fulfill({ contentType: "text/html", body: "Slack authorization fixture" }));
     await page.goto(`/${seed.prefix}/apps/chat/connect?provider=slack&purpose=chat&resume=endpoint-slack`);
+    await page.getByRole("button", { name: "Continue", exact: true }).click();
     await expect(page.getByRole("alert")).toBeVisible();
     const authorizationOpened = page.context().waitForEvent("page");
     await page.getByRole("button", { name: "Reconnect Slack workspace", exact: true }).click();
@@ -174,6 +177,8 @@ test.describe("native chat adapter UI", () => {
     await expect(retryButton).toBeEnabled();
     available = true;
     await retryButton.click();
+    await expect(page.getByRole("button", { name: "Pick another workspace", exact: true })).toBeVisible();
+    await page.getByRole("button", { name: "Continue", exact: true }).click();
     await expect(page.getByRole("heading", { name: "Send a message to your agent", exact: true })).toBeVisible();
   });
   test("Slack: own-app selection persists before provisioning", async ({ page }) => {
@@ -189,6 +194,8 @@ test.describe("native chat adapter UI", () => {
     await expect(page.getByRole("heading", { name: "App configuration access token", exact: true })).toBeVisible();
     await page.getByText("Advanced", { exact: true }).click();
     await page.getByRole("button", { name: "Use managed setup" }).click();
+    await expect(page.getByRole("button", { name: "Pick another workspace", exact: true })).toBeVisible();
+    await page.getByRole("button", { name: "Continue", exact: true }).click();
     await expect(page.getByRole("heading", { name: "Send a message to your agent", exact: true })).toBeVisible();
   });
   test("Slack: automatic creation survives refresh, consent, and connection evidence without copying durable secrets", async ({ page }) => {
@@ -421,7 +428,6 @@ test.describe("iMessage Photon setup and management", () => {
     externalUrl: "https://app.photon.codes/",
     setupHeading: /Connect iMessage Photon/,
     setupButton: "Connect selected number",
-    chatAndTool: false,
   };
   test.beforeAll(async ({ request }) => {
     seed = await seedCompanyAndAgent(request);
@@ -429,7 +435,8 @@ test.describe("iMessage Photon setup and management", () => {
   test("connects Pro shared DMs without presenting a fake owned number or enabling groups", async ({page}) => {
     await installChatControlPlaneMock(page, photon, seed, { enableChatConnectors: true, photonShared: true });
     await page.goto(`/${seed.prefix}/apps`);
-    await page.getByRole("button", {name:"Connect iMessage Photon",exact:true}).click();
+    const card = await findConnectorBySearch(page, "iMessage Photon", "imessage-photon");
+    await card.getByRole("button", {name:"Connect iMessage Photon",exact:true}).click();
     await selectMaya(page);
     await page.getByLabel("Project ID").fill("project-e2e");
     await page.getByLabel("Project secret").fill("photon-test-secret");
@@ -508,7 +515,6 @@ test.describe("iMessage Photon setup and management", () => {
       await group.click();
       await expect(group).toBeChecked();
       await page.setViewportSize({ width: 390, height: 844 });
-      await page.getByRole("button", { name: "Open sidebar" }).click();
       await page.getByRole("navigation", { name: "Chat connection" }).getByRole("link", { name: "Activity", exact: true }).click();
       await page.getByText("Connection health and controls", { exact: true }).click();
       await expect(

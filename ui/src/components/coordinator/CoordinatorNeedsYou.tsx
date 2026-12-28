@@ -1,30 +1,37 @@
+import { uiRefresh } from "@/lib/ui-refresh";
+import { Badge } from "@/components/ui/badge";
 import { InboxLimitCards, InboxProviderLimit } from "./InboxProviderLimit";
+import { DecisionInboxColumns } from "./DecisionInboxColumns";
 import { InboxRunHistory } from "./InboxRunHistory";
 import { QueryErrorState, useQueryView } from "@/components/QueryView";
-import { useCallback, useEffect, useMemo, useState, type MouseEvent as ReactMouseEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
-import { ArrowLeft, ArrowUpRight, ChevronDown, FileText, Image as ImageIcon, Loader2 } from "lucide-react";
 import { translateInstant } from "@/i18n";
+import { ArrowLeft, ArrowUpRight, ChevronDown, FileText, Image as ImageIcon, Loader2, X } from "lucide-react";
 import { LayoutGroup, motion, useReducedMotion } from "motion/react";
-import { attentionCardType, type AttentionCloseMode, type AttentionItem, type AttentionPersonalView } from "@penclipai/shared";
-import { accessApi } from "@/api/access";
+import { attentionCardType, type AttentionCloseMode, type AttentionItem, type AttentionPersonalView, type DecisionHistoryItem } from "@penclipai/shared";
+import { useOptionalToastActions } from "@/context/ToastContext";
+import { companyAgentsQuery } from "@/lib/company-agents-query";
+import { companyUserDirectoryQueryOptions } from "@/lib/companyUserDirectoryQuery";
 import { attentionApi } from "@/api/attention";
-import { agentsApi } from "@/api/agents";
 import { useCompany } from "@/context/CompanyContext";
 import { useBreadcrumbs } from "@/context/BreadcrumbContext";
 import { usePanel } from "@/context/PanelContext";
 import { useSidebar } from "@/context/SidebarContext";
 import { useCoordinatorWorkspaceEnabled } from "@/hooks/useCoordinatorWorkspaceEnabled";
-import { useAttentionCloseActions, useAttentionEveryoneAccess, useAttentionViewFeed, useClaimAttentionItem, useDismissAttentionReceipt } from "@/hooks/useAttentionViews";
-import { useNavigate, useSearchParams } from "@/lib/router";
+import { usePageContentReady } from "@/hooks/usePageContentReady";
+import { useAttentionCloseActions, useAttentionEveryoneAccess, useClaimAttentionItem, useCoordinatorAttentionCounts, useDismissAttentionReceipt } from "@/hooks/useAttentionViews";
+import { Link, useLocation, useNavigate, useSearchParams } from "@/lib/router";
+import { buildDocumentAnnotationHash } from "@/lib/document-annotation-hash";
 import { queryKeys } from "@/lib/queryKeys";
 import { COORDINATOR_ASSIGNEE_PARAM, COORDINATOR_RECENT_DECISION_MS, DEFAULT_DECISION_HISTORY_SCOPE, coordinatorAssignee, coordinatorAssigneeNeedsEveryone, coordinatorAssigneeTarget, coordinatorAudienceKey, coordinatorCardDetail, coordinatorCardTitle, loadNeedsYouToolbar, needsYouToolbarStorageKey, openingCoordinatorAssignee, recentDecisionReceipts, saveNeedsYouToolbar, type CoordinatorAssignee, type NeedsYouGroup, type NeedsYouToolbar } from "@/lib/coordinator-attention";
 import { attentionDetailLine, isInlineResolvable } from "@/lib/attention";
 import { ATTENTION_VIEW_PARAM, EMPTY_ATTENTION_VIEW_COUNTS, attentionAudienceLineNamesResponders, parseAttentionView } from "@/lib/attention-views";
 import { splitArchivedAttentionItems, splitStaleAttentionItems } from "@/lib/attention-close";
+import { useCoordinatorDecisionKeyboard } from "./useCoordinatorDecisionKeyboard";
 import { attentionObligationEvidence, foldAttentionObligations, inboxCardMatchesFilters, inboxProjectOptions } from "@/lib/attention-obligations";
-import { buildCompanyUserLabelMap } from "@/lib/company-members";
+import { buildCompanyUserLabelMap, buildCompanyUserProfileMap } from "@/lib/company-members";
 import { AttentionCloseMenu, AttentionForOtherGate, AttentionHiddenChip, AttentionSnoozedGroup, AttentionStaleChip, AttentionStaleGroup } from "@/components/AttentionCloseMenu";
 import { BudgetAlertActions, FailedRunActions } from "@/components/AttentionInlineVerbs";
 import { AttentionInteractionResolver } from "@/components/AttentionInteractionResolver";
@@ -35,27 +42,29 @@ import { DecisionResolver } from "@/components/DecisionResolver";
 import { DecisionCardFooter } from "@/components/DecisionCardFooter";
 import { useSidePanelTabs } from "@/components/side-panel";
 import { EmptyState } from "@/components/EmptyState";
-import { InboxFilter } from "@/components/InboxFilter";
 import { ToolbarSearch } from "@/components/ToolbarSearch";
+import { CoordinatorNeedsYouFiltersPopover } from "./CoordinatorNeedsYouFiltersPopover";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { parseCssTimeMs } from "@/components/task-chat/motion-tokens";
+import { motionNumber } from "@/lib/onboarding-motion-tokens";
 import { timeAgo } from "@/lib/timeAgo";
 import { CoordinatorDecisionReceipt as Receipt } from "./CoordinatorDecisionReceipt";
 import { CoordinatorTaskMotion } from "./CoordinatorTaskCommitment";
 import { CoordinatorReviewPanel, needsYouArtifact, needsYouArtifactLabel, needsYouMentionedArtifact, type NeedsYouArtifact } from "./CoordinatorReviewPanel";
 import { BlockedTaskCardBody, RecoveryCardBody, ReviewTaskCardBody } from "./NeedsYouCardBodies";
-import { NEEDS_YOU_SECTIONS, NeedsYouPanelRow, needsYouSection, type NeedsYouSection } from "./NeedsYouCardKit";
+import { NEEDS_YOU_SECTIONS, NeedsYouAnchor, NeedsYouPanelRow, isPlainPrimaryClick, needsYouSection, type NeedsYouSection } from "./NeedsYouCardKit";
 import { NeedsYouAudience, NeedsYouReceiptCard, NeedsYouRequester, NeedsYouTaskLink, NeedsYouTypeLabel, needsYouTaskRef } from "./NeedsYouCardParts";
 import { CoordinatorNeedsYouSidePanel, needsYouReviewTab, needsYouReviewTabId, needsYouTabArtifact, type NeedsYouReviewPayload } from "./CoordinatorNeedsYouSidePanel";
 import { ANALYTICS_MASK_CLASS } from "@/lib/analytics/privacy";
 import { cn, formatDateTime } from "@/lib/utils";
 
-const inboxFolders = [
-  { value: "needs", labelKey: "decisions.folders.needsYou", defaultLabel: "Needs you", descriptionKey: "decisions.folders.needsYouDesc", defaultDescription: "Review open requests and decide what happens next." },
-  { value: "waiting", labelKey: "decisions.folders.waiting", defaultLabel: "Waiting", descriptionKey: "decisions.folders.waitingDesc", defaultDescription: "See what you’ve snoozed and which tasks are waiting for an automatic retry." },
-  { value: "history", labelKey: "decisions.folders.history", defaultLabel: "History", descriptionKey: "decisions.folders.historyDesc", defaultDescription: "Look back at past decisions and see what happened to failed runs." },
-] as const;
+const inboxFolders: ReadonlyArray<{ value: "needs" | "waiting" | "history"; label: string; description?: string }> = [
+  { value: "needs", label: "Needs attention" },
+  { value: "waiting", label: "Waiting", description: "See what you’ve snoozed and which tasks are waiting for an automatic retry." },
+  { value: "history", label: "History", description: "Look back at past decisions and see what happened to failed runs." },
+];
 
 /** Rule 7: a card that cannot answer inline links to the exact control, named by its verb. */
 function openLabel(item: AttentionItem) {
@@ -76,21 +85,56 @@ function documentKeyLabel(key: string) {
   return words.charAt(0).toLocaleUpperCase() + words.slice(1);
 }
 
-const EMPTY_VIEW_TEXT: Record<AttentionPersonalView, () => string> = {
-  mine: () => translateInstant("decisions.empty.caughtUp", { defaultValue: "You're caught up." }),
-  unassigned: () => translateInstant("whatNeedsMe.empty.caughtUp.unassigned", { defaultValue: "No cards need an owner." }),
-  company: () => translateInstant("whatNeedsMe.empty.caughtUp.company", { defaultValue: "No company alerts right now." }),
-  archived: () => translateInstant("decisions.empty.archived", { defaultValue: "Nothing archived. Cards you archive or snooze for yourself show here." }),
-  all: () => translateInstant("whatNeedsMe.empty.caughtUp.all", { defaultValue: "No open cards for anyone." }),
+const EMPTY_AGENTS: ReadonlyArray<{ id: string; name: string }> = [];
+const RECENT_HISTORY_LIMIT = 30;
+const RECENT_HISTORY_STALE_TIME_MS = 60_000;
+
+function buildOptimisticReceipt(
+  item: AttentionItem,
+  userId: string | null | undefined,
+  optimistic?: { label?: string; outcome?: string },
+): DecisionHistoryItem {
+  const sourceKind = item.sourceKind === "decision" || item.sourceKind === "approval"
+    ? item.sourceKind
+    : "issue_thread_interaction";
+  return {
+    id: `${item.sourceKind}:${item.subject.id}`,
+    sourceKind,
+    sourceId: item.subject.id,
+    issueId: item.relatedIssue?.id ?? null,
+    issueIdentifier: item.relatedIssue?.identifier ?? null,
+    issueTitle: item.relatedIssue?.title ?? null,
+    agentId: null,
+    agentName: item.originAgentName ?? null,
+    projectId: item.project?.id ?? null,
+    projectName: item.project?.name ?? null,
+    title: coordinatorCardTitle(item),
+    outcome: optimistic?.outcome ?? "accepted",
+    label: optimistic?.label ?? "Saved",
+    resolvedAt: new Date().toISOString(),
+    resolvedByUserId: userId ?? null,
+    resolvedByAgentId: null,
+    href: needsYouTaskRef(item)?.href ?? item.subject.href ?? "",
+    target: null,
+  };
+}
+
+const EMPTY_VIEW_TEXT: Record<AttentionPersonalView, string> = {
+  mine: translateInstant("decisions.empty.caughtUp", { defaultValue: "You're caught up." }),
+  unassigned: translateInstant("whatNeedsMe.empty.caughtUp.unassigned", { defaultValue: "No cards need an owner." }),
+  company: translateInstant("whatNeedsMe.empty.caughtUp.company", { defaultValue: "No company alerts right now." }),
+  archived: translateInstant("decisions.empty.archived", { defaultValue: "Nothing archived. Cards you archive or snooze for yourself show here." }),
+  all: translateInstant("whatNeedsMe.empty.caughtUp.all", { defaultValue: "No open cards for anyone." }),
 };
 
-export function CoordinatorNeedsYou() {
+export function CoordinatorNeedsYou({ threeColumn = false }: { threeColumn?: boolean } = {}) {
   const { t } = useTranslation();
   const { selectedCompanyId } = useCompany();
   const { userId } = useCoordinatorWorkspaceEnabled();
   const { setBreadcrumbs } = useBreadcrumbs();
   const { openPanel, closePanel, panelVisible, setPanelVisible } = usePanel();
   const { isMobile } = useSidebar();
+  const location = useLocation();
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const deepLinkDecisionId = searchParams.get("decisionId");
@@ -111,7 +155,7 @@ export function CoordinatorNeedsYou() {
   const waitingOpen = folder === "waiting";
   const { everyone, settled: everyoneSettled } = useAttentionEveryoneAccess(selectedCompanyId);
   const requestedView = searchParams.get(ATTENTION_VIEW_PARAM) || null;
-  const awaitingEveryone = !waitingOpen && !everyoneSettled
+  const awaitingEveryone = !waitingOpen && !historyOpen && !everyoneSettled
     && (requestedView ? requestedView === "all" : coordinatorAssigneeNeedsEveryone(openingCoordinatorAssignee(toolbar.assignee, true)));
   const mayOpenEveryone = everyone || awaitingEveryone;
   const opening = coordinatorAssigneeTarget(openingCoordinatorAssignee(toolbar.assignee, mayOpenEveryone), userId);
@@ -129,15 +173,24 @@ export function CoordinatorNeedsYou() {
   const reducedMotion = useReducedMotion();
   const [query, setQuery] = useState("");
   const [waitingFilters, setWaitingFilters] = useState({ agentId: "", projectId: "" });
-  const changeFolder = (next: "needs" | "waiting" | "history") => {
+  const viewHref = useCallback((next: typeof view | null, person: string | null = null) => {
+    const params = new URLSearchParams(searchParams);
+    params.delete("folder");
+    if (next) params.set(ATTENTION_VIEW_PARAM, next); else params.delete(ATTENTION_VIEW_PARAM);
+    if (person) params.set(COORDINATOR_ASSIGNEE_PARAM, person); else params.delete(COORDINATOR_ASSIGNEE_PARAM);
+    const search = params.toString();
+    return search ? `${location.pathname}?${search}` : location.pathname;
+  }, [location.pathname, searchParams]);
+  const folderHref = useCallback((next: "needs" | "waiting" | "history") => {
+    const params = new URLSearchParams(searchParams);
+    params.delete(ATTENTION_VIEW_PARAM); params.delete(COORDINATOR_ASSIGNEE_PARAM);
+    if (next === "needs") params.delete("folder"); else params.set("folder", next);
+    const search = params.toString();
+    return search ? `${location.pathname}?${search}` : location.pathname;
+  }, [location.pathname, searchParams]);
+  const resetFolderSearch = () => {
     setQuery("");
     setWaitingFilters({ agentId: "", projectId: "" });
-    setSearchParams(current => {
-      const params = new URLSearchParams(current);
-      params.delete(ATTENTION_VIEW_PARAM); params.delete(COORDINATOR_ASSIGNEE_PARAM);
-      if (next === "needs") params.delete("folder"); else params.set("folder", next);
-      return params;
-    });
   };
   // Focus (PAP-770): documents a card asks about open as side-panel tabs, the
   // same chrome as task detail. Decision history is a main-pane view instead.
@@ -145,53 +198,220 @@ export function CoordinatorNeedsYou() {
   const [reviewPanelOpen, setReviewPanelOpen] = useState(false);
   const [now, setNow] = useState(Date.now);
   const [settling, setSettling] = useState<AttentionItem[]>([]);
-  const [savedIds, setSavedIds] = useState<Map<string, { version: number; fingerprint: string; closed: boolean }>>(() => new Map());
+  const [optimisticReceipts, setOptimisticReceipts] = useState<Map<string, DecisionHistoryItem>>(() => new Map());
+  const [savedIds, setSavedIds] = useState<Map<string, { version: number; fingerprint: string; closed: boolean; pending: boolean }>>(() => new Map());
+  const [restoredItems, setRestoredItems] = useState<Map<string, { item: AttentionItem; version: number; pending: boolean }>>(() => new Map());
   // The Stale (N) group starts collapsed in each view; the Archived view's
   // Snoozed group starts open (PAP-749 plan §3).
   const [staleOpen, setStaleOpen] = useState(false);
   const [snoozedOpen, setSnoozedOpen] = useState(true);
-  useEffect(() => { setSettling([]); setSavedIds(new Map()); setStaleOpen(false); setSnoozedOpen(true); }, [selectedCompanyId, userId, view, folder]);
+  const sectionRef = useRef<HTMLElement | null>(null);
+  const markCardArchivedRef = useRef<(item: AttentionItem) => void>(() => {});
+  const markCardRestoredRef = useRef<(item: AttentionItem) => boolean>(() => false);
+  const selectRestoredCardRef = useRef<(cardId: string) => void>(() => {});
+  const activeCompanyIdRef = useRef(selectedCompanyId);
+  activeCompanyIdRef.current = selectedCompanyId;
+  const viewScopeKey = `${selectedCompanyId ?? ""}:${userId ?? ""}:${view}:${forUserId ?? ""}:${folder ?? ""}`;
+  const lastViewScopeKeyRef = useRef(viewScopeKey);
+  const viewScopeGenRef = useRef(0);
+  if (lastViewScopeKeyRef.current !== viewScopeKey) {
+    lastViewScopeKeyRef.current = viewScopeKey;
+    viewScopeGenRef.current += 1;
+  }
+  const closeOriginGenRef = useRef<Map<string, number>>(new Map());
+  const restoreOriginRef = useRef<Map<string, { gen: number; wasUndoable: boolean }>>(new Map());
+  const optimisticResolvedKeysRef = useRef<Set<string>>(new Set());
+  const settledMotionIdsRef = useRef<Set<string>>(new Set());
+  const toasts = useOptionalToastActions();
+  useEffect(() => {
+    optimisticResolvedKeysRef.current.clear();
+    settledMotionIdsRef.current.clear();
+    setSettling([]); setOptimisticReceipts(new Map()); setSavedIds(new Map()); setRestoredItems(new Map()); setStaleOpen(false); setSnoozedOpen(true);
+  }, [viewScopeKey]);
   useEffect(() => { setWaitingFilters({ agentId: "", projectId: "" }); }, [selectedCompanyId, userId, folder]);
   const archivedView = view === "archived";
   const [renderLimit, setRenderLimit] = useState(40);
+  const [readyHistoryCompanyId, setReadyHistoryCompanyId] = useState<string | null>(null);
+  useEffect(() => {
+    if (!historyOpen) setReadyHistoryCompanyId(null);
+  }, [historyOpen]);
+  const handleHistoryReadyChange = useCallback(
+    (ready: boolean) => {
+      setReadyHistoryCompanyId((current) =>
+        ready ? (selectedCompanyId ?? null) : current === selectedCompanyId ? null : current,
+      );
+    },
+    [selectedCompanyId],
+  );
   // Keyed by person and view; the For you key is the one the badge reads.
-  const feed = useAttentionViewFeed(selectedCompanyId, waitingOpen ? "waiting" : view, { enabled: waitingOpen || !awaitingEveryone });
+  const { feed, mine, latestCounts } = useCoordinatorAttentionCounts(selectedCompanyId, {
+    view: waitingOpen ? "waiting" : view,
+    enabled: Boolean(selectedCompanyId),
+    enableFeed: !historyOpen && (waitingOpen || !awaitingEveryone),
+    enableSummaryFallback: historyOpen,
+  });
   useEffect(() => {
     setSavedIds(current => {
-      const pending = new Map([...current].filter(([, hidden]) => hidden.closed || hidden.version === feed.dataUpdatedAt));
+      const pending = new Map([...current].filter(([, hidden]) => hidden.pending || hidden.closed || hidden.version === feed.dataUpdatedAt));
+      return pending.size === current.size ? current : pending;
+    });
+    setRestoredItems(current => {
+      const pending = new Map([...current].filter(([, entry]) => entry.pending || entry.version === feed.dataUpdatedAt));
       return pending.size === current.size ? current : pending;
     });
   }, [feed.dataUpdatedAt]);
   const feedView = useQueryView(feed);
-  const feedWaiting = feedView.kind === "loading" || feedView.kind === "reconnecting";
-  const viewCounts = feed.data?.viewCounts ?? EMPTY_ATTENTION_VIEW_COUNTS;
+  const feedWaiting =
+    feedView.kind === "loading" ||
+    feedView.kind === "reconnecting" ||
+    (feed.isPlaceholderData && (feed.data?.items.length ?? 0) === 0);
+  const viewCounts = feed.data?.viewCounts ?? latestCounts?.viewCounts ?? EMPTY_ATTENTION_VIEW_COUNTS;
+  const waitingCount = feed.data?.waitingCount ?? latestCounts?.waitingCount;
+  const historyReady = readyHistoryCompanyId === selectedCompanyId;
+  usePageContentReady(!selectedCompanyId || (historyOpen ? historyReady : !feedWaiting));
   const claim = useClaimAttentionItem(selectedCompanyId);
   const receiptActions = useDismissAttentionReceipt(selectedCompanyId);
-  const directory = useQuery({ queryKey: queryKeys.access.companyUserDirectory(selectedCompanyId!), queryFn: () => accessApi.listUserDirectory(selectedCompanyId!), enabled: !!selectedCompanyId });
+  const directory = useQuery(companyUserDirectoryQueryOptions(selectedCompanyId));
   const userLabelMap = useMemo(() => buildCompanyUserLabelMap(directory.data?.users), [directory.data?.users]);
-  // A closed card leaves the list at once; a withdrawn one comes back as a
-  // receipt in Recent Decisions after the history refetch. In the Archived
-  // view a new snooze time keeps the card (it only changes group), and a
-  // restored card leaves it; elsewhere an Undo brings the card straight back.
-  const hideCard = useCallback((item: AttentionItem, closed = false) => {
-    setSavedIds(current => new Map(current).set(`${item.sourceKind}:${item.subject.id}`, { version: feed.dataUpdatedAt, fingerprint: item.changeFingerprint, closed }));
+  const userProfileMap = useMemo(() => buildCompanyUserProfileMap(directory.data?.users), [directory.data?.users]);
+  // A closed card leaves the list optimistically; if the server rejects it,
+  // it rolls back into view. In the Archived view a new snooze time keeps the
+  // card (it only changes group), and a restored card leaves it immediately;
+  // elsewhere an Undo brings the card straight back even before refetch.
+  const hideCard = useCallback((item: AttentionItem, closed = false, pending = false) => {
+    const key = `${item.sourceKind}:${item.subject.id}`;
+    setSavedIds(current => new Map(current).set(key, { version: feed.dataUpdatedAt, fingerprint: item.changeFingerprint, closed, pending }));
+    setRestoredItems(current => {
+      if (!current.has(key)) return current;
+      const next = new Map(current);
+      next.delete(key);
+      return next;
+    });
+  }, [feed.dataUpdatedAt]);
+  const settleHiddenCard = useCallback((item: AttentionItem, closed = false) => {
+    const key = `${item.sourceKind}:${item.subject.id}`;
+    setSavedIds(current => {
+      if (!current.has(key)) return current;
+      return new Map(current).set(key, { version: feed.dataUpdatedAt, fingerprint: item.changeFingerprint, closed, pending: false });
+    });
   }, [feed.dataUpdatedAt]);
   const showCard = useCallback((item: AttentionItem) => {
     setSavedIds(current => { const next = new Map(current); next.delete(`${item.sourceKind}:${item.subject.id}`); return next; });
   }, []);
-  const onCardClosed = useCallback((item: AttentionItem, mode: AttentionCloseMode) => {
+  const onCardCloseStart = useCallback((item: AttentionItem, mode: AttentionCloseMode) => {
+    const key = `${item.sourceKind}:${item.subject.id}`;
+    closeOriginGenRef.current.set(key, viewScopeGenRef.current);
     if (archivedView && mode !== "withdraw") return;
-    hideCard(item, mode === "withdraw");
+    if (mode === "archive") {
+      markCardArchivedRef.current(item);
+    }
+    hideCard(item, mode === "withdraw", true);
   }, [archivedView, hideCard]);
-  const onCardRestored = useCallback((item: AttentionItem) => (archivedView ? hideCard : showCard)(item), [archivedView, hideCard, showCard]);
-  const closeActions = useAttentionCloseActions(selectedCompanyId, { userLabelMap, onClosed: onCardClosed, onRestored: onCardRestored });
-  const agentQuery = useQuery({ queryKey: queryKeys.agents.list(selectedCompanyId!), queryFn: () => agentsApi.list(selectedCompanyId!), enabled: !!selectedCompanyId });
+  const onCardClosed = useCallback((item: AttentionItem, mode: AttentionCloseMode) => {
+    const key = `${item.sourceKind}:${item.subject.id}`;
+    const originGen = closeOriginGenRef.current.get(key);
+    closeOriginGenRef.current.delete(key);
+    if (originGen !== undefined && originGen !== viewScopeGenRef.current) return;
+    if (archivedView && mode !== "withdraw") return;
+    hideCard(item, mode === "withdraw", false);
+  }, [archivedView, hideCard]);
+  const onCardCloseFailed = useCallback((item: AttentionItem, mode: AttentionCloseMode) => {
+    const key = `${item.sourceKind}:${item.subject.id}`;
+    const originGen = closeOriginGenRef.current.get(key);
+    closeOriginGenRef.current.delete(key);
+    if (originGen !== undefined && originGen !== viewScopeGenRef.current) return;
+    if (archivedView && mode !== "withdraw") return;
+    if (mode === "archive") {
+      markCardRestoredRef.current(item);
+    }
+    showCard(item);
+    if (!archivedView) {
+      setRestoredItems(current => new Map(current).set(key, { item, version: feed.dataUpdatedAt, pending: false }));
+    }
+  }, [archivedView, feed.dataUpdatedAt, showCard]);
+  const onCardRestoreStart = useCallback((item: AttentionItem) => {
+    const key = `${item.sourceKind}:${item.subject.id}`;
+    const wasUndoable = markCardRestoredRef.current(item);
+    restoreOriginRef.current.set(key, { gen: viewScopeGenRef.current, wasUndoable });
+    if (archivedView) {
+      hideCard(item, false, true);
+      return;
+    }
+    showCard(item);
+    setRestoredItems(current => new Map(current).set(key, { item, version: feed.dataUpdatedAt, pending: true }));
+    selectRestoredCardRef.current(item.id);
+  }, [archivedView, feed.dataUpdatedAt, hideCard, showCard]);
+  const onCardRestored = useCallback((item: AttentionItem) => {
+    const key = `${item.sourceKind}:${item.subject.id}`;
+    const origin = restoreOriginRef.current.get(key);
+    restoreOriginRef.current.delete(key);
+    if (origin !== undefined && origin.gen !== viewScopeGenRef.current) return;
+    markCardRestoredRef.current(item);
+    if (archivedView) {
+      settleHiddenCard(item, false);
+      return;
+    }
+    setRestoredItems(current => {
+      const existing = current.get(key);
+      if (!existing) return current;
+      return new Map(current).set(key, { ...existing, version: feed.dataUpdatedAt, pending: false });
+    });
+  }, [archivedView, feed.dataUpdatedAt, settleHiddenCard]);
+  const onCardRestoreFailed = useCallback((item: AttentionItem) => {
+    const key = `${item.sourceKind}:${item.subject.id}`;
+    const origin = restoreOriginRef.current.get(key);
+    restoreOriginRef.current.delete(key);
+    if (origin !== undefined && origin.gen !== viewScopeGenRef.current) return;
+    if (archivedView) {
+      showCard(item);
+      return;
+    }
+    if (origin?.wasUndoable) {
+      markCardArchivedRef.current(item);
+    }
+    setRestoredItems(current => {
+      if (!current.has(key)) return current;
+      const next = new Map(current);
+      next.delete(key);
+      return next;
+    });
+    hideCard(item, false, false);
+  }, [archivedView, hideCard, showCard]);
+  const closeActions = useAttentionCloseActions(selectedCompanyId, {
+    userLabelMap,
+    onCloseStart: onCardCloseStart,
+    onClosed: onCardClosed,
+    onCloseFailed: onCardCloseFailed,
+    onRestoreStart: onCardRestoreStart,
+    onRestored: onCardRestored,
+    onRestoreFailed: onCardRestoreFailed,
+  });
+  const agentQuery = useQuery({ ...companyAgentsQuery(selectedCompanyId ?? ""), enabled: !!selectedCompanyId });
+  const lastRecentSinceMsRef = useRef(0);
   // History has one home, the main-pane Decision history view (PAP-775, IA3/IA4).
   // The newest page is read here only so an answered card can turn into its
   // receipt in place before it leaves, and so a card already answered elsewhere
-  // never shows twice.
-  const recent = useQuery({ queryKey: [...queryKeys.attention(selectedCompanyId!), "history", "recent", DEFAULT_DECISION_HISTORY_SCOPE],
-    queryFn: () => attentionApi.history(selectedCompanyId!, { limit: 100, scope: DEFAULT_DECISION_HISTORY_SCOPE, since: new Date(Date.now() - COORDINATOR_RECENT_DECISION_MS).toISOString() }), enabled: !!selectedCompanyId, refetchOnWindowFocus: true });
+  // never shows twice. `since` stays strictly monotonic across refetches so a
+  // post-answer `recent.refetch()` never coalesces onto a pre-answer in-flight GET.
+  const recent = useQuery({
+    queryKey: [...queryKeys.attention(selectedCompanyId!), "history", "recent", DEFAULT_DECISION_HISTORY_SCOPE],
+    queryFn: ({ signal }) => {
+      const sinceMs = Math.max(Date.now() - COORDINATOR_RECENT_DECISION_MS, lastRecentSinceMsRef.current + 1);
+      lastRecentSinceMsRef.current = sinceMs;
+      return attentionApi.history(
+        selectedCompanyId!,
+        {
+          limit: RECENT_HISTORY_LIMIT,
+          scope: DEFAULT_DECISION_HISTORY_SCOPE,
+          since: new Date(sinceMs).toISOString(),
+        },
+        { signal },
+      );
+    },
+    enabled: !!selectedCompanyId && !historyOpen && !waitingOpen,
+    staleTime: RECENT_HISTORY_STALE_TIME_MS,
+    refetchOnWindowFocus: false,
+  });
   const agentMap = useMemo(() => new Map((agentQuery.data ?? []).map((agent) => [agent.id, agent])), [agentQuery.data]);
   const activeAgentId = waitingOpen ? waitingFilters.agentId : toolbar.agentId;
   const agentFilter = agentMap.has(activeAgentId) ? activeAgentId : "";
@@ -205,13 +425,18 @@ export function CoordinatorNeedsYou() {
   const pendingItems = useMemo(() => {
     const receipts = new Set(recentItems.map((item) => item.id));
     const items = new Map(obligations.cards.map((item) => [`${item.sourceKind}:${item.subject.id}`, item]));
+    if (!archivedView) {
+      for (const [key, entry] of restoredItems) {
+        if (!items.has(key)) items.set(key, entry.item);
+      }
+    }
     for (const item of settling) if (!items.has(`${item.sourceKind}:${item.subject.id}`)) items.set(`${item.sourceKind}:${item.subject.id}`, item);
     return [...items].filter(([key, item]) => {
       const hidden = savedIds.get(key);
-      const locallyHidden = hidden && (hidden.closed ? hidden.fingerprint === item.changeFingerprint : hidden.version === feed.dataUpdatedAt);
+      const locallyHidden = hidden && (hidden.pending || (hidden.closed ? hidden.fingerprint === item.changeFingerprint : hidden.version === feed.dataUpdatedAt));
       return settlingIds.has(key) || (!receipts.has(key) && !locallyHidden);
     }).map(([, item]) => item);
-  }, [obligations, settling, settlingIds, recentItems, savedIds, feed.dataUpdatedAt]);
+  }, [obligations, archivedView, restoredItems, settling, settlingIds, recentItems, savedIds, feed.dataUpdatedAt]);
   const filtered = useMemo(() => pendingItems.filter((item) => {
     if (forUserId && coordinatorAudienceKey(item) !== `user:${forUserId}`) return false;
     return inboxCardMatchesFilters(obligations, item, { query, agentId: agentFilter, agentName: agentMap.get(agentFilter)?.name, projectId: projectFilter });
@@ -231,30 +456,22 @@ export function CoordinatorNeedsYou() {
     for (const item of currentItems.slice(0, renderLimit)) {
       const label = groupBy === "type" ? needsYouSection(item) : groupBy === "task" ? item.relatedIssue?.identifier ?? item.relatedIssue?.title ?? t("decisions.group.otherDecisions", { defaultValue: "Other decisions" })
         : groupBy === "agent" ? item.originAgentName ?? t("decisions.history.otherAgents", { defaultValue: "Other agents" }) : groupBy === "project" ? item.project?.name ?? t("No project") : "";
-      result.set(label, [...(result.get(label) ?? []), item]);
+      const group = result.get(label);
+      if (group) group.push(item);
+      else result.set(label, [item]);
     }
     // By type, decisions come before problems (Paper "A · Compact cards").
     return groupBy === "type" ? [...result].sort(([a], [b]) => (a === "decisions" ? 0 : 1) - (b === "decisions" ? 0 : 1)) : [...result];
-  }, [currentItems, groupBy, renderLimit, t]);
-  useEffect(() => {
-    if (!deepLinkDecisionId || !selectedCompanyId) return;
-    if (!pendingItems.some(item => item.sourceKind === "decision" && item.subject.id === deepLinkDecisionId)) {
-      if (!feedWaiting && everyone && view !== "all") setView("all");
-      return;
-    }
-    // A saved decision link takes precedence over local toolbar filters and the
-    // rendering window. Consume it only after its actual card has mounted.
-    if (query || toolbar.agentId || projectFilter) { setQuery(""); clearToolbarFilters(); return; }
-    if (forUserId) { setView("all"); return; }
-    if (staleItems.some(item => item.sourceKind === "decision" && item.subject.id === deepLinkDecisionId)) setStaleOpen(true);
-    const index = currentItems.findIndex(item => item.sourceKind === "decision" && item.subject.id === deepLinkDecisionId);
-    if (index >= renderLimit) { setRenderLimit(Math.ceil((index + 1) / 40) * 40); return; }
-    const card = document.getElementById(`coordinator-decision-${deepLinkDecisionId}`);
-    if (!card) return;
-    card.focus({ preventScroll: true });
-    card.scrollIntoView({ block: "center", behavior: reducedMotion ? "auto" : "smooth" });
-    setSearchParams(current => { const next = new URLSearchParams(current); next.delete("decisionId"); return next; }, { replace: true });
-  }, [deepLinkDecisionId, selectedCompanyId, pendingItems, currentItems, staleItems, feedWaiting, everyone, view, query, toolbar.agentId, projectFilter, forUserId, setView, clearToolbarFilters, renderLimit, reducedMotion, setSearchParams]);
+  }, [currentItems, groupBy, renderLimit]);
+  const keyboardItems = useMemo(() => {
+    const list = groups.flatMap(([, items]) => items);
+    if (staleOpen) list.push(...staleItems);
+    if (snoozedOpen) list.push(...snoozedItems);
+    return list.filter((item) => !settlingIds.has(`${item.sourceKind}:${item.subject.id}`));
+  }, [groups, staleOpen, staleItems, snoozedOpen, snoozedItems, settlingIds]);
+  const archiveCard = useCallback((entry: AttentionItem) => {
+    closeActions.close({ item: entry, mode: "archive" });
+  }, [closeActions.close]);
   const keptProjectId = waitingOpen ? undefined : toolbar.project?.id;
   const keptProjectName = waitingOpen ? undefined : toolbar.project?.name;
   const projects = useMemo(() => {
@@ -285,23 +502,39 @@ export function CoordinatorNeedsYou() {
     keepToolbar({ assignee: value });
     setView(target.view, target.forUserId);
   };
-  const showHistory = () => changeFolder("history");
+  const clearAllFilters = () => {
+    if (waitingOpen) {
+      setWaitingFilters({ agentId: "", projectId: "" });
+      keepToolbar({ groupBy: "type" });
+      return;
+    }
+    keepToolbar({
+      agentId: "",
+      project: null,
+      groupBy: "type",
+      ...(assignee && assignee !== "me" ? { assignee: "me" } : {}),
+    });
+    if (assignee && assignee !== "me") setView("mine", null);
+  };
   // Cards whose artifact can open beside them: the + launcher lists these.
   const reviewable = useMemo(() => pendingItems.filter(item => !!needsYouArtifact(item)), [pendingItems]);
   const { openTab: openReviewTab, closeTab: closeReviewTab, selectTab: selectReviewTab, reorderTabs: reorderReviewTabs, resetTabs: resetReviewTabs } = reviewTabs;
   const showReview = useCallback((item: AttentionItem, artifact?: NeedsYouArtifact | null) => {
     openReviewTab(needsYouReviewTab(item, artifact));
     setReviewPanelOpen(true);
-    setPanelVisible(true);
-  }, [openReviewTab, setPanelVisible]);
+    if (!isMobile) setPanelVisible(true);
+  }, [isMobile, openReviewTab, setPanelVisible]);
   // The frame's close control hides the panel; its tabs come back with the next Review.
-  useEffect(() => { if (!panelVisible) setReviewPanelOpen(false); }, [panelVisible]);
+  useEffect(() => { if (!isMobile && !panelVisible) setReviewPanelOpen(false); }, [isMobile, panelVisible]);
   // A resolved or closed card's tabs close with it.
   useEffect(() => {
     const open = new Set(pendingItems.map(item => item.id));
     for (const tab of reviewTabs.tabs) if (!open.has(tab.payload.itemId)) closeReviewTab(tab.id);
   }, [pendingItems, reviewTabs.tabs, closeReviewTab]);
-  useEffect(() => { setBreadcrumbs([{ label: t("Inbox") }]); }, [setBreadcrumbs, t]);
+  useEffect(() => {
+    if (isMobile && reviewPanelOpen && reviewTabs.tabs.length === 0) setReviewPanelOpen(false);
+  }, [isMobile, reviewPanelOpen, reviewTabs.tabs.length]);
+  useEffect(() => { setBreadcrumbs([{ label: t("Inbox") }]); }, [setBreadcrumbs]);
   useEffect(() => {
     setSettling([]); setReviewPanelOpen(false); resetReviewTabs({ tabs: [], activeTabId: null }); setNow(Date.now()); closePanel();
     return closePanel;
@@ -311,24 +544,127 @@ export function CoordinatorNeedsYou() {
     openPanel(<CoordinatorNeedsYouSidePanel tabs={reviewTabs.tabs} activeTabId={reviewTabs.activeTabId} items={pendingItems} reviewable={reviewable}
       onSelectTab={selectReviewTab} onCloseTab={closeReviewTab} onReorderTabs={reorderReviewTabs} onOpenItem={item => showReview(item)}
       renderReview={(item, tab) => { const artifact = needsYouTabArtifact(item, tab.payload); return artifact ? <CoordinatorReviewPanel key={tab.id} companyId={selectedCompanyId} item={item} artifact={artifact}
-        agentMap={agentMap} currentUserId={userId} userLabelMap={userLabelMap} onOpenTask={navigate} onResolved={() => closeReviewTab(tab.id)} /> : null; }} />);
-  }, [reviewPanelOpen, reviewTabs.tabs, reviewTabs.activeTabId, pendingItems, reviewable, selectedCompanyId, isMobile, agentMap, userId, userLabelMap, navigate, openPanel, closePanel, selectReviewTab, closeReviewTab, reorderReviewTabs, showReview]);
+        agentMap={agentMap} currentUserId={userId} userLabelMap={userLabelMap} onResolved={() => closeReviewTab(tab.id)} /> : null; }} />);
+  }, [reviewPanelOpen, reviewTabs.tabs, reviewTabs.activeTabId, pendingItems, reviewable, selectedCompanyId, isMobile, agentMap, userId, userLabelMap, openPanel, closePanel, selectReviewTab, closeReviewTab, reorderReviewTabs, showReview]);
   useEffect(() => {
     const next = recentItems.reduce((earliest, item) => Math.min(earliest, Date.parse(item.resolvedAt) + COORDINATOR_RECENT_DECISION_MS), Infinity);
     if (!Number.isFinite(next)) return;
     const timer = window.setTimeout(() => setNow(Date.now()), Math.max(0, next - Date.now()) + 1);
     return () => window.clearTimeout(timer);
   }, [recentItems]);
-  const onResolved = (item: AttentionItem) => {
+  const clearSettlingCard = useCallback((id: string) => {
+    setSettling(current => current.filter(entry => `${entry.sourceKind}:${entry.subject.id}` !== id));
+    setOptimisticReceipts(current => {
+      if (!current.has(id)) return current;
+      const next = new Map(current);
+      next.delete(id);
+      return next;
+    });
+  }, []);
+  const onResolving = useCallback((item: AttentionItem, originCompanyId: string | null, optimistic?: { label?: string; outcome?: string }) => {
+    if (activeCompanyIdRef.current !== originCompanyId) return;
     const id = `${item.sourceKind}:${item.subject.id}`;
-    hideCard(item, true);
+    settledMotionIdsRef.current.delete(id);
+    optimisticResolvedKeysRef.current.add(id);
+    hideCard(item, true, true);
+    setOptimisticReceipts(current => new Map(current).set(id, buildOptimisticReceipt(item, userId, optimistic)));
     setSettling(current => current.some(entry => entry.id === item.id) ? current : [...current, item]);
+  }, [hideCard, userId]);
+  const onResolveFailed = useCallback((item: AttentionItem, originCompanyId: string | null, error?: unknown) => {
+    if (activeCompanyIdRef.current !== originCompanyId) return;
+    const id = `${item.sourceKind}:${item.subject.id}`;
+    optimisticResolvedKeysRef.current.delete(id);
+    settledMotionIdsRef.current.delete(id);
+    showCard(item);
+    clearSettlingCard(id);
+    if (error !== undefined) {
+      toasts?.pushToast({
+        title: "Could not save your decision",
+        body: error instanceof Error ? error.message : undefined,
+        tone: "error",
+      });
+    }
+  }, [clearSettlingCard, showCard, toasts]);
+  const finishOptimisticResolve = useCallback((item: AttentionItem, originCompanyId: string | null) => {
+    if (activeCompanyIdRef.current !== originCompanyId) return false;
+    const id = `${item.sourceKind}:${item.subject.id}`;
+    if (optimisticResolvedKeysRef.current.delete(id)) {
+      settleHiddenCard(item, true);
+      if (settledMotionIdsRef.current.delete(id)) {
+        clearSettlingCard(id);
+      }
+    } else {
+      hideCard(item, true, false);
+      setSettling(current => current.some(entry => entry.id === item.id) ? current : [...current, item]);
+    }
+    return true;
+  }, [clearSettlingCard, hideCard, settleHiddenCard]);
+  const onResolved = (item: AttentionItem, originCompanyId: string | null) => {
+    if (!finishOptimisticResolve(item, originCompanyId)) return;
+    const id = `${item.sourceKind}:${item.subject.id}`;
     void recent.refetch().then(result => {
-      if (result.isError) setSettling(current => current.filter(entry => `${entry.sourceKind}:${entry.subject.id}` !== id));
+      if (result.isError) clearSettlingCard(id);
     });
     void feed.refetch();
   };
+  const {
+    selectedCardId,
+    setSelectedCardId,
+    isMac,
+    cmdHeld,
+    markCardArchived,
+    markCardRestored,
+    selectRestoredCard,
+  } = useCoordinatorDecisionKeyboard({
+    sectionRef,
+    keyboardItems,
+    historyOpen,
+    archivedView,
+    closingItemId: closeActions.closingItemId,
+    reviewPanelOpen,
+    panelVisible,
+    isMobile,
+    activeReviewTabId: reviewTabs.activeTabId,
+    reducedMotion: Boolean(reducedMotion),
+    resetKey: viewScopeKey,
+    archiveCard,
+    restoreCard: closeActions.restore,
+    showReview,
+    closeReviewTab,
+    navigate,
+  });
+  markCardArchivedRef.current = markCardArchived;
+  markCardRestoredRef.current = markCardRestored;
+  selectRestoredCardRef.current = selectRestoredCard;
+  useEffect(() => {
+    if (!deepLinkDecisionId || !selectedCompanyId || feed.isPlaceholderData) return;
+    if (!pendingItems.some(item => item.sourceKind === "decision" && item.subject.id === deepLinkDecisionId)) {
+      if (!feedWaiting && everyone && view !== "all") setView("all");
+      return;
+    }
+    // A saved decision link takes precedence over local toolbar filters and the
+    // rendering window. Consume it only after its actual card has mounted.
+    if (query || toolbar.agentId || projectFilter) { setQuery(""); clearToolbarFilters(); return; }
+    if (forUserId) { setView("all"); return; }
+    if (staleItems.some(item => item.sourceKind === "decision" && item.subject.id === deepLinkDecisionId)) setStaleOpen(true);
+    const index = currentItems.findIndex(item => item.sourceKind === "decision" && item.subject.id === deepLinkDecisionId);
+    if (index >= renderLimit) { setRenderLimit(Math.ceil((index + 1) / 40) * 40); return; }
+    if (threeColumn && index >= 0 && currentItems[index].id !== selectedCardId) {
+      setSelectedCardId(currentItems[index].id);
+      return;
+    }
+    const card = document.getElementById(`coordinator-decision-${deepLinkDecisionId}`);
+    if (!card) return;
+    const target = pendingItems.find(item => item.sourceKind === "decision" && item.subject.id === deepLinkDecisionId);
+    if (target) setSelectedCardId(target.id);
+    card.focus({ preventScroll: true });
+    card.scrollIntoView({ block: "center", behavior: reducedMotion ? "auto" : "smooth" });
+    setSearchParams(current => { const next = new URLSearchParams(current); next.delete("decisionId"); return next; }, { replace: true });
+  }, [threeColumn, selectedCardId, deepLinkDecisionId, selectedCompanyId, pendingItems, currentItems, staleItems, feedWaiting, feed.isPlaceholderData, everyone, view, query, toolbar.agentId, projectFilter, forUserId, setView, clearToolbarFilters, renderLimit, reducedMotion, setSearchParams, setSelectedCardId]);
   const duration = typeof document === "undefined" ? 0 : parseCssTimeMs(getComputedStyle(document.documentElement).getPropertyValue("--motion-duration-base")) / 1_000;
+  const cardMotionTravel = motionNumber("--decision-card-motion-travel");
+  const cardMotionEnterScale = motionNumber("--decision-card-motion-enter-scale");
+  const cardMotionExitScale = motionNumber("--decision-card-motion-exit-scale");
   const renderCard = (item: AttentionItem) => {
     const issueId = item.relatedIssue?.id ?? String(item.subject.metadata?.issueId ?? "");
     const interaction = item.sourceKind === "issue_thread_interaction" && isInlineResolvable(item) && issueId;
@@ -341,34 +677,44 @@ export function CoordinatorNeedsYou() {
     const joinRequest = item.sourceKind === "join_request" && isInlineResolvable(item);
     const taskRef = needsYouTaskRef(item);
     // null when there is no task, so the footer keeps its actions on the right (UI4).
-    const taskLink = taskRef?.href ? <NeedsYouTaskLink task={taskRef} onOpen={navigate} /> : null;
+    const taskLink = taskRef?.href ? <NeedsYouTaskLink task={taskRef} /> : null;
+    const strictMaskTaskLink = taskRef?.href ? <NeedsYouTaskLink task={taskRef} insideStrictMask /> : null;
     const id = `${item.sourceKind}:${item.subject.id}`;
-    const receipt = settlingIds.has(id) ? recentItems.find(entry => entry.id === id) : undefined;
+    const receipt = settlingIds.has(id)
+      ? recentItems.find(entry => entry.id === id) ?? optimisticReceipts.get(id)
+      : undefined;
     const phase = !receipt ? "pending" : ["cancelled", "expired"].includes(receipt.outcome) ? "closed" : "resolved";
     const refetchAll = () => { void feed.refetch(); void recent.refetch(); };
     // Focus (PAP-770, PAP-775 IA5): a card about an artifact opens it beside the card.
-    const artifact = isMobile ? null : needsYouArtifact(item);
+    const artifact = needsYouArtifact(item);
     // The card stays highlighted while any of its artifacts is open beside it (UI9).
-    const panelOpen = !isMobile && reviewPanelOpen && panelVisible;
+    const panelOpen = reviewPanelOpen && (isMobile || panelVisible);
     const activeTab = panelOpen ? reviewTabs.tabs.find(tab => tab.id === reviewTabs.activeTabId) : undefined;
     const reviewing = !!activeTab && activeTab.payload.itemId === item.id;
     const reviewingOwn = !!artifact && panelOpen && reviewTabs.activeTabId === needsYouReviewTabId(item);
+    const artifactPrefix = (taskRef?.href ?? item.subject.href ?? "").match(/^\/[^/]+/)?.[0] ?? "";
+    const artifactHref = !artifact || artifact.kind === "approval" ? undefined
+      : artifact.kind === "document"
+        ? `${taskRef?.href ?? `${artifactPrefix}/issues/${artifact.requestIssueId ?? artifact.issueId}`}${buildDocumentAnnotationHash(artifact.documentTarget ?? { documentKey: artifact.key, threadId: null, commentId: null })}`
+        : taskRef?.href ?? item.subject.href ?? undefined;
     // The artifact opens beside the card from the first row of its context panel (IA5).
     const artifactRow = artifact && artifact.kind !== "approval" ? <NeedsYouPanelRow
+      artifactRow
       icon={artifact.kind === "images" ? <ImageIcon /> : <FileText />}
       title={artifact.kind === "document" && !artifact.title ? (artifact.key === "plan" ? t("Plan") : documentKeyLabel(artifact.key)) : needsYouArtifactLabel(artifact)}
-      meta={reviewingOwn ? t("decisions.openInSidebarShowing", { defaultValue: "Open in sidebar · Showing" }) : t("decisions.openInSidebar", { defaultValue: "Open in sidebar" })}
-      label={reviewingOwn
-        ? t("decisions.closeInSidebarAria", { name: needsYouArtifactLabel(artifact), defaultValue: `Close ${needsYouArtifactLabel(artifact)} in the sidebar` })
-        : t("decisions.openInSidebarAria", { name: needsYouArtifactLabel(artifact), defaultValue: `Open ${needsYouArtifactLabel(artifact)} in the sidebar` })}
+      meta={isMobile ? (reviewingOwn ? "Showing details" : "View details") : (reviewingOwn ? t("decisions.openInSidebarShowing", { defaultValue: "Open in sidebar · Showing" }) : t("decisions.openInSidebar", { defaultValue: "Open in sidebar" }))}
+      label={isMobile ? `${reviewingOwn ? "Close" : "Open"} ${needsYouArtifactLabel(artifact)}` : `${reviewingOwn ? "Close" : "Open"} ${needsYouArtifactLabel(artifact)} in the sidebar`}
+      href={artifactHref}
+      data-artifact-row=""
       onOpen={() => reviewingOwn ? closeReviewTab(needsYouReviewTabId(item)) : showReview(item)} /> : null;
     // A plan, document, approval or attachment the card links to opens as a
     // side-panel tab beside the card, not a page change (PAP-775, IA5).
     // A modified click still opens the link itself.
     const openMentionedDocument = (event: ReactMouseEvent) => {
-      if (isMobile || event.defaultPrevented || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return;
+      if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return;
       const link = (event.target as HTMLElement).closest<HTMLAnchorElement>("a[href]");
-      const mentioned = link ? needsYouMentionedArtifact(link.getAttribute("href")!, link.textContent) : null;
+      if (!link || link.hasAttribute("data-artifact-row")) return;
+      const mentioned = needsYouMentionedArtifact(link.getAttribute("href")!, link.textContent);
       if (!mentioned) return;
       event.preventDefault();
       showReview(item, mentioned);
@@ -379,50 +725,67 @@ export function CoordinatorNeedsYou() {
     const heading = <div className={cn("space-y-1.5", ANALYTICS_MASK_CLASS)}><h2>{title}</h2>{detail && !sameText(detail, title) ? <p className="text-sm text-muted-foreground">{detail}</p> : null}</div>;
     const footerContext = <AttentionObligationEvidence item={item} evidence={attentionObligationEvidence(obligations, item)} />;
     const type = attentionCardType(item);
-    return <motion.div id={item.sourceKind === "decision" ? `coordinator-decision-${item.subject.id}` : undefined} tabIndex={item.sourceKind === "decision" ? -1 : undefined} layout={reducedMotion ? false : "position"} layoutId={reducedMotion ? undefined : id} transition={{ duration }} key={id}>
-    <CoordinatorTaskMotion eventId={`decision:${selectedCompanyId}:${userId}:${id}`} phase={phase} createdAt={item.activityAt} className="coordinator-decision-motion"
-      onSettled={() => setSettling(current => current.filter(entry => `${entry.sourceKind}:${entry.subject.id}` !== id))}>
-    {receipt ? <Receipt item={receipt} onOpen={navigate} userLabelMap={userLabelMap} /> : <article onClickCapture={openMentionedDocument}
-      className="coordinator-decision-card space-y-3"
-      data-attention-card={item.id} data-card-type={type} data-card-kind={needsYouSection(item) === "problems" ? "problem" : "decision"} data-reviewing={reviewing || undefined}>
-      {/* What to do (with whose card it is) on the left; who asked, when, and ⋯ on the right (Paper "A · Compact cards"). */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex min-w-0 items-center gap-2">
-          {item.providerLimit ? <span className="text-sm font-medium">{t("decisions.providerUsageLimit", { defaultValue: "Provider usage limit" })}</span> : <NeedsYouTypeLabel item={item} currentUserId={userId} userLabelMap={userLabelMap} />}
-          <AttentionHiddenChip item={item} />
-          <AttentionStaleChip item={item} />
-        </div>
-        <div className="flex min-w-0 flex-wrap items-center gap-3" data-attention-context>
-          <NeedsYouAudience item={item} currentUserId={userId} userLabelMap={userLabelMap} onClaim={entry => claim.mutate(entry)} claiming={claim.isPending && claim.variables?.id === item.id} />
-          <NeedsYouRequester item={item} agentMap={agentMap} userLabelMap={userLabelMap} currentUserId={userId} />
-          <time dateTime={item.activityAt} title={formatDateTime(item.activityAt)} className="shrink-0 text-xs leading-4.5 text-muted-foreground">{timeAgo(item.activityAt)}</time>
-          <AttentionCloseMenu item={item} currentUserId={userId} userLabelMap={userLabelMap}
+    const requestContext = (
+      <div key="requester" className="flex min-w-0 items-center gap-2">
+        {item.providerLimit ? <span className="text-sm font-medium">Provider usage limit</span> : <NeedsYouTypeLabel item={item} />}
+        <NeedsYouRequester item={item} agentMap={agentMap} userLabelMap={userLabelMap} currentUserId={userId} />
+        <AttentionHiddenChip item={item} />
+        <AttentionStaleChip item={item} />
+      </div>
+    );
+    const ownershipContext = (
+      <div key="ownership" className={cn("flex min-w-0 items-center", isMobile ? "w-full gap-2" : "ms-auto gap-3")} data-attention-context>
+        <NeedsYouAudience compact={isMobile} item={item} currentUserId={userId} userLabelMap={userLabelMap} onClaim={entry => claim.mutate(entry)} claiming={claim.isPending && claim.variables?.id === item.id} />
+        <time dateTime={item.activityAt} title={new Date(item.activityAt).toLocaleString()} className={cn("shrink-0 whitespace-nowrap text-xs leading-4.5 text-muted-foreground", isMobile && "ms-auto")}>{timeAgo(item.activityAt)}</time>
+        <AttentionCloseMenu className={isMobile ? "size-11 -me-2 text-muted-foreground" : undefined} item={item} currentUserId={userId} userLabelMap={userLabelMap} userProfileMap={userProfileMap}
           busy={closeActions.closingItemId === item.id || closeActions.transferringItemId === item.id}
           onWithdraw={(entry, reason) => closeActions.close({ item: entry, mode: "withdraw", reason })}
-          onArchive={entry => closeActions.close({ item: entry, mode: "archive" })}
+          onArchive={archiveCard}
           onSnooze={(entry, until) => closeActions.close({ item: entry, mode: "snooze", until })}
           onTransfer={(entry, target) => closeActions.transfer({ item: entry, userId: target })}
           onRestore={archivedView || item.dismissal?.isActive ? entry => void closeActions.restore(entry) : undefined} />
-        </div>
+      </div>
+    );
+    return <motion.div id={item.sourceKind === "decision" ? `coordinator-decision-${item.subject.id}` : undefined} tabIndex={item.sourceKind === "decision" ? -1 : undefined} layout={reducedMotion ? false : "position"} layoutId={reducedMotion ? undefined : id} initial={reducedMotion ? false : { opacity: 0, y: cardMotionTravel, scale: cardMotionEnterScale }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={reducedMotion ? undefined : { opacity: 0, y: cardMotionTravel, scale: cardMotionExitScale }} transition={{ duration }} key={id}>
+    <CoordinatorTaskMotion eventId={`decision:${selectedCompanyId}:${userId}:${id}`} phase={phase} createdAt={item.activityAt} className="coordinator-decision-motion"
+      onSettled={() => {
+        if (optimisticResolvedKeysRef.current.has(id)) {
+          settledMotionIdsRef.current.add(id);
+          return;
+        }
+        clearSettlingCard(id);
+      }}>
+    {receipt ? <Receipt item={receipt} userLabelMap={userLabelMap} /> : null}
+    <article
+      hidden={Boolean(receipt)}
+      aria-hidden={receipt ? true : undefined}
+      onClickCapture={openMentionedDocument}
+      onMouseDownCapture={() => setSelectedCardId(item.id)}
+      tabIndex={-1}
+      className={cn("coordinator-decision-card space-y-3 focus:outline-none", receipt && "hidden")}
+      data-attention-card={receipt ? undefined : item.id} data-card-type={type} data-card-kind={needsYouSection(item) === "problems" ? "problem" : "decision"} data-reviewing={reviewing || undefined}
+      data-keyboard-selected={!receipt && selectedCardId === item.id ? "true" : undefined}>
+      <div className={cn("flex", isMobile ? "flex-col" : "flex-wrap items-center justify-between gap-3")}>
+        {isMobile ? [ownershipContext, requestContext] : [requestContext, ownershipContext]}
       </div>
       <AttentionForOtherGate item={item} currentUserId={userId} userLabelMap={userLabelMap}>
       {item.providerLimit ? <InboxProviderLimit item={item} evidence={attentionObligationEvidence(obligations, item)} />
-        : interaction ? <AttentionInteractionResolver footerSlot={taskLink} artifactRow={artifactRow} presentation="coordinator-decision" audienceStated={attentionAudienceLineNamesResponders(item, userId)} companyId={selectedCompanyId!} issueId={issueId} interactionId={item.subject.id} shareReviseDraft agentMap={agentMap} currentUserId={userId} onResolved={resolved => {
+        : interaction ? <AttentionInteractionResolver footerSlot={strictMaskTaskLink} artifactRow={artifactRow} presentation="coordinator-decision" audienceStated={attentionAudienceLineNamesResponders(item, userId)} companyId={selectedCompanyId!} issueId={issueId} interactionId={item.subject.id} initialInteraction={item.interaction} shareReviseDraft agentMap={agentMap} currentUserId={userId} onResolving={(optimistic) => onResolving(item, selectedCompanyId, optimistic)} onResolveFailed={(err) => onResolveFailed(item, selectedCompanyId, err)} onResolved={resolved => {
         if (!resolved || resolved.status === "pending") { refetchAll(); return; }
-        onResolved(item);
+        onResolved(item, selectedCompanyId);
       }} />
-        : decision ? <DecisionResolver companyId={selectedCompanyId!} decisionId={item.subject.id} originIssue={item.relatedIssue} agentMap={agentMap} leading={taskLink} onResolved={() => onResolved(item)} />
-        : stalledReview ? <><div className="space-y-1.5"><h2>{t("decisions.stalledReview.title", { defaultValue: "Choose how this task continues" })}</h2><p className="text-sm text-muted-foreground">{t("decisions.stalledReview.description", { defaultValue: "This task is still in review with no active reviewer or continuation. Return it to work, request changes, or mark the task done." })}</p></div><BlockedTaskCardBody item={item} companyId={selectedCompanyId!} agentMap={agentMap} userLabelMap={userLabelMap} leading={taskLink} footerContext={footerContext} onOpen={navigate} onResolved={refetchAll} /></>
-        : failedRun ? <>{heading}<FailedRunActions item={item} companyId={selectedCompanyId!} leading={taskLink} footerContext={footerContext} presentation="card" onResolved={refetchAll} /></>
-        : budget ? <>{heading}<BudgetAlertActions item={item} companyId={selectedCompanyId!} leading={taskLink} footerContext={footerContext} presentation="card" onResolved={refetchAll} /></>
-        : approval ? <>{heading}<ApprovalResolver item={item} companyId={selectedCompanyId!} toggle={taskLink} footerContext={footerContext} presentation="card" onViewDetails={isMobile ? undefined : () => showReview(item)} shareDraft onResolved={() => onResolved(item)} /></>
-        : joinRequest ? <>{heading}<JoinRequestResolver item={item} companyId={selectedCompanyId!} toggle={taskLink} presentation="card" onResolved={() => onResolved(item)} /></>
-        : type === "review_task" ? <>{heading}<ReviewTaskCardBody item={item} companyId={selectedCompanyId!} agentMap={agentMap} userLabelMap={userLabelMap} leading={taskLink} footerContext={footerContext} onOpen={navigate} onResolved={refetchAll} /></>
-        : type === "blocked_task" ? <>{heading}<BlockedTaskCardBody item={item} companyId={selectedCompanyId!} agentMap={agentMap} userLabelMap={userLabelMap} leading={taskLink} footerContext={footerContext} onOpen={navigate} onResolved={refetchAll} /></>
-        : type === "recovery" ? <>{heading}<RecoveryCardBody item={item} companyId={selectedCompanyId!} leading={taskLink} footerContext={footerContext} onOpen={navigate} onResolved={refetchAll} /></>
-        : <>{heading}{footerContext}<DecisionCardFooter leading={taskLink}><Button disabled={!item.subject.href} onClick={() => { if (item.subject.href) navigate(item.subject.href); }}>{openLabel(item)}<ArrowUpRight className="size-4" /></Button></DecisionCardFooter></>}
+        : decision ? <DecisionResolver companyId={selectedCompanyId!} decisionId={item.subject.id} originIssue={item.relatedIssue} agentMap={agentMap} leading={strictMaskTaskLink} onResolving={(optimistic) => onResolving(item, selectedCompanyId, optimistic)} onResolveFailed={(err) => onResolveFailed(item, selectedCompanyId, err)} onResolved={() => onResolved(item, selectedCompanyId)} />
+        : stalledReview ? <><div className="space-y-1.5"><h2>{t("decisions.stalledReview.title", { defaultValue: "Choose how this task continues" })}</h2><p className="text-sm text-muted-foreground">{t("decisions.stalledReview.description", { defaultValue: "This task is still in review with no active reviewer or continuation. Return it to work, request changes, or mark the task done." })}</p></div><BlockedTaskCardBody item={item} companyId={selectedCompanyId!} agentMap={agentMap} userLabelMap={userLabelMap} leading={taskLink} footerContext={footerContext} onResolving={(optimistic) => onResolving(item, selectedCompanyId, optimistic)} onResolveFailed={() => onResolveFailed(item, selectedCompanyId)} onResolved={() => { if (finishOptimisticResolve(item, selectedCompanyId)) refetchAll(); }} /></>
+        : failedRun ? <>{heading}<FailedRunActions item={item} companyId={selectedCompanyId!} leading={taskLink} footerContext={footerContext} presentation="card" onResolving={(optimistic) => onResolving(item, selectedCompanyId, optimistic)} onResolveFailed={() => onResolveFailed(item, selectedCompanyId)} onResolved={() => { if (finishOptimisticResolve(item, selectedCompanyId)) refetchAll(); }} /></>
+        : budget ? <>{heading}<BudgetAlertActions item={item} companyId={selectedCompanyId!} leading={taskLink} footerContext={footerContext} presentation="card" onResolving={(optimistic) => onResolving(item, selectedCompanyId, optimistic)} onResolveFailed={() => onResolveFailed(item, selectedCompanyId)} onResolved={() => { if (finishOptimisticResolve(item, selectedCompanyId)) refetchAll(); }} /></>
+        : approval ? <>{heading}<ApprovalResolver item={item} companyId={selectedCompanyId!} toggle={taskLink} footerContext={footerContext} presentation="card" onViewDetails={() => showReview(item)} shareDraft onResolving={(optimistic) => onResolving(item, selectedCompanyId, optimistic)} onResolveFailed={(err) => onResolveFailed(item, selectedCompanyId, err)} onResolved={() => onResolved(item, selectedCompanyId)} /></>
+        : joinRequest ? <>{heading}<JoinRequestResolver item={item} companyId={selectedCompanyId!} toggle={taskLink} presentation="card" onResolving={(optimistic) => onResolving(item, selectedCompanyId, optimistic)} onResolveFailed={(err) => onResolveFailed(item, selectedCompanyId, err)} onResolved={() => onResolved(item, selectedCompanyId)} /></>
+        : type === "review_task" ? <>{heading}<ReviewTaskCardBody item={item} companyId={selectedCompanyId!} agentMap={agentMap} userLabelMap={userLabelMap} leading={taskLink} footerContext={footerContext} onResolved={refetchAll} /></>
+        : type === "blocked_task" ? <>{heading}<BlockedTaskCardBody item={item} companyId={selectedCompanyId!} agentMap={agentMap} userLabelMap={userLabelMap} leading={taskLink} footerContext={footerContext} onResolved={refetchAll} /></>
+        : type === "recovery" ? <>{heading}<RecoveryCardBody item={item} companyId={selectedCompanyId!} leading={taskLink} footerContext={footerContext} onResolved={refetchAll} /></>
+        : <>{heading}{footerContext}<DecisionCardFooter leading={taskLink}>{item.subject.href ? <Button asChild><NeedsYouAnchor href={item.subject.href}>{openLabel(item)}<ArrowUpRight className="size-4" /></NeedsYouAnchor></Button> : <Button disabled>{openLabel(item)}<ArrowUpRight className="size-4" /></Button>}</DecisionCardFooter></>}
       </AttentionForOtherGate>
-    </article>}
+    </article>
     </CoordinatorTaskMotion>
     </motion.div>;
   };
@@ -432,19 +795,24 @@ export function CoordinatorNeedsYou() {
   const activeFolder = inboxFolders.find(({ value }) =>
     value === "needs" ? !waitingOpen && !historyOpen && !archivedView : value === folder);
   const folders = <div className="space-y-2" data-inbox-folders>
-    <nav className="flex gap-1" aria-label={t("decisions.folders.navAria", { defaultValue: "Inbox views" })}>{inboxFolders.map(({ value, labelKey, defaultLabel }) => {
+    <nav className="flex gap-1" aria-label={t("decisions.folders.navAria", { defaultValue: "Inbox views" })}>{inboxFolders.map(({ value, label }) => {
       const selected = value === activeFolder?.value;
-      const waitingCount = feed.data?.waitingCount;
-      return <Button key={value} size="sm" variant={selected ? "secondary" : "ghost"} aria-current={selected ? "page" : undefined}
-        onClick={() => changeFolder(value)}>{t(labelKey, { defaultValue: defaultLabel })}{value === "waiting" && waitingCount ? ` · ${waitingCount}` : ""}</Button>;
+      return <Button key={value} asChild size="sm" variant={selected ? "secondary" : "ghost"}>
+        <Link to={folderHref(value)} aria-current={selected ? "page" : undefined} onClick={(event) => { if (isPlainPrimaryClick(event)) resetFolderSearch(); }}>
+          {label}
+          {value === "waiting" && waitingCount
+            ? uiRefresh ? <Badge variant="secondary">{waitingCount}</Badge> : ` · ${waitingCount}`
+            : null}
+        </Link>
+      </Button>;
     })}</nav>
-    {activeFolder && <p className="text-sm text-muted-foreground">{t(activeFolder.descriptionKey, { defaultValue: activeFolder.defaultDescription })}</p>}
+    {activeFolder?.description && <p className="text-sm text-muted-foreground">{activeFolder.description}</p>}
   </div>;
-  const receipts = feed.data?.receipts ?? [];
+  const receipts = feed.data?.receipts ?? mine.data?.receipts ?? [];
   if (historyOpen) return <section className="coordinator-needs-you w-full space-y-6" aria-label={t("whatNeedsMe.decisionHistory", { defaultValue: "Decision history" })} data-coordinator-decision-history>
-    <DecisionHistoryPanel companyId={selectedCompanyId} agents={agentQuery.data ?? []} userLabelMap={userLabelMap} afterControls={<>
+    <DecisionHistoryPanel companyId={selectedCompanyId} agents={agentQuery.data ?? []} userLabelMap={userLabelMap} onReadyChange={handleHistoryReadyChange} afterControls={<>
       {folders}
-      {receipts.length > 0 && <section className="space-y-3"><h2>{t("decisions.section.updates", { defaultValue: "Updates" })}</h2>{receipts.map(entry => <NeedsYouReceiptCard key={entry.id} receipt={entry} userLabelMap={userLabelMap} onOpen={navigate}
+      {receipts.length > 0 && <section className="space-y-3"><h2>{t("decisions.section.updates", { defaultValue: "Updates" })}</h2>{receipts.map(entry => <NeedsYouReceiptCard key={entry.id} receipt={entry} userLabelMap={userLabelMap}
           onDismiss={receiptActions.dismiss} dismissing={receiptActions.dismissingId === entry.id} />)}</section>}
       <h1 className="text-2xl font-medium">{t("whatNeedsMe.decisionHistory", { defaultValue: "Decision history" })}</h1>
     </>} />
@@ -457,30 +825,50 @@ export function CoordinatorNeedsYou() {
   const sectionHeading = (section: NeedsYouSection) => <h2 className="text-base font-medium" data-needs-you-section={section}>
     {NEEDS_YOU_SECTIONS[section].title}
   </h2>;
-  return <LayoutGroup id="coordinator-decisions"><section className="coordinator-needs-you w-full space-y-6" aria-label={t("Inbox")}>
-    {archivedView ? <div className="flex items-center gap-2"><Button variant="ghost" size="icon-sm" aria-label={t("decisions.backToNeedsYouAria", { defaultValue: "Back to Needs You" })} onClick={() => setView(null)}><ArrowLeft className="size-4" /></Button><h1 className="text-2xl font-medium">{t("Archived")}</h1></div> : null}
+  const mobileActiveTab = isMobile && reviewPanelOpen
+    ? reviewTabs.tabs.find(tab => tab.id === reviewTabs.activeTabId) ?? reviewTabs.tabs[0] ?? null
+    : null;
+  const mobileActiveItem = mobileActiveTab
+    ? pendingItems.find(entry => entry.id === mobileActiveTab.payload.itemId) ?? null
+    : null;
+  const mobileActiveArtifact = mobileActiveTab && mobileActiveItem
+    ? needsYouTabArtifact(mobileActiveItem, mobileActiveTab.payload)
+    : null;
+
+  const showMore = currentItems.length > renderLimit
+    ? <Button variant="outline" onClick={() => setRenderLimit((value) => value + 40)}>Show more decisions</Button>
+    : null;
+  return <LayoutGroup id="coordinator-decisions"><section ref={sectionRef} className="coordinator-needs-you w-full space-y-6" aria-label={t("Inbox")}
+    data-shortcut-hints={cmdHeld ? "cmd" : undefined}
+    data-shortcut-platform={isMac ? "mac" : "other"}>
+    {archivedView ? <div className="flex items-center gap-2"><Button asChild variant="ghost" size="icon-sm"><Link to={viewHref(null)} replace aria-label={t("decisions.backToNeedsYouAria", { defaultValue: "Back to Needs You" })}><ArrowLeft className="size-4" /></Link></Button><h1 className="text-2xl font-medium">{t("Archived")}</h1></div> : null}
     <div data-canonical-toolbar="inbox" className="design-page-toolbar" role="toolbar" aria-label={t("decisions.toolbar.aria", { defaultValue: "Decisions controls" })}>
       <ToolbarSearch query={query} onQueryChange={setQuery} label={t("decisions.toolbar.searchAria", { defaultValue: "Search decisions" })} placeholder={t("Search…", { defaultValue: "Search…" })} />
       <div className="design-toolbar-actions">
-        <InboxFilter label={t("decisions.toolbar.filterByAgentAria", { defaultValue: "Filter decisions by agent" })} heading={t("Agents")} value={agentFilter} onChange={chooseAgent}
-          defaultLabel={agentFilter ? undefined : t("decisions.toolbar.byAgents", { defaultValue: "By agents" })}
-          options={[{ value: "", label: t("All agents") }, ...(agentQuery.data ?? []).map(agent => ({ value: agent.id, label: agent.name }))]} />
-        <InboxFilter label={t("decisions.toolbar.filterByProjectAria", { defaultValue: "Filter decisions by project" })} heading={t("Projects")} value={projectFilter} onChange={chooseProject}
-          defaultLabel={projectFilter ? undefined : t("decisions.toolbar.byProjects", { defaultValue: "By projects" })}
-          options={[{ value: "", label: t("All projects") }, ...projects.map(([value, label]) => ({ value, label }))]} />
-        {!waitingOpen && assignee && <InboxFilter label={t("decisions.toolbar.filterByAssigneeAria", { defaultValue: "Filter decisions by assignee" })} heading={t("decisions.toolbar.assignedTo", { defaultValue: "Assigned to" })} value={assignee} onChange={chooseAssignee}
-          disabled={awaitingEveryone}
-          options={assignee.startsWith("user:") && !assigneeOptions.some(option => option.value === assignee)
-            ? [...assigneeOptions, { value: assignee, label: t("decisions.someoneElseCapitalized", { defaultValue: "Someone else" }) }] : assigneeOptions} />}
-        <InboxFilter<NeedsYouGroup> label={t("decisions.toolbar.groupAria", { defaultValue: "Group decisions" })} heading={t("decisions.groupHeading", { defaultValue: "Group by" })} value={groupBy} onChange={next => keepToolbar({ groupBy: next })}
-          options={[{ value: "type", label: t("decisions.group.type", { defaultValue: "By type" }) }, { value: "task", label: t("decisions.group.task", { defaultValue: "By task" }) }, { value: "agent", label: t("decisions.group.agent", { defaultValue: "By agent" }) },
-            { value: "project", label: t("decisions.group.project", { defaultValue: "By project" }) }, { value: "none", label: t("decisions.group.none", { defaultValue: "No grouping" }) }]} />
+        <div className="design-toolbar-filter">
+          <CoordinatorNeedsYouFiltersPopover
+            agentFilter={agentFilter}
+            onAgentChange={chooseAgent}
+            agents={agentQuery.data ?? EMPTY_AGENTS}
+            projectFilter={projectFilter}
+            onProjectChange={chooseProject}
+            projects={projects}
+            assignee={assignee}
+            assigneeOptions={assigneeOptions}
+            onAssigneeChange={chooseAssignee}
+            assigneeDisabled={awaitingEveryone}
+            showAssigneeFilter={!waitingOpen && Boolean(assignee)}
+            groupBy={groupBy}
+            onGroupByChange={(next) => keepToolbar({ groupBy: next })}
+            onClear={clearAllFilters}
+          />
+        </div>
         <DropdownMenu>
           <DropdownMenuTrigger asChild><Button variant="ghost" size="sm" data-attention-view-menu>{t("decisions.toolbar.viewMenu", { defaultValue: "View" })}<ChevronDown className="size-4" /></Button></DropdownMenuTrigger>
           <DropdownMenuContent align="end" collisionPadding={8} className="w-(--sz-260px)">
             <DropdownMenuLabel>{t("decisions.toolbar.viewMenu", { defaultValue: "View" })}</DropdownMenuLabel>
-            <DropdownMenuItem onSelect={() => setView("archived")}>{t("Archived")}{viewCounts.archived ? ` · ${viewCounts.archived}` : ""}</DropdownMenuItem>
-            <DropdownMenuItem onSelect={showHistory}>{t("whatNeedsMe.decisionHistory", { defaultValue: "Decision history" })}</DropdownMenuItem>
+            <DropdownMenuItem asChild><Link to={viewHref("archived")} replace>Archived{viewCounts.archived ? ` · ${viewCounts.archived}` : ""}</Link></DropdownMenuItem>
+            <DropdownMenuItem asChild><Link to={folderHref("history")} onClick={(event) => { if (isPlainPrimaryClick(event)) resetFolderSearch(); }}>{t("whatNeedsMe.decisionHistory", { defaultValue: "Decision history" })}</Link></DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
       </div>
@@ -506,13 +894,28 @@ export function CoordinatorNeedsYou() {
     {!feedWaiting && feedView.kind !== "error" && currentItems.length === 0 && (
       staleItems.length || snoozedItems.length
         ? <p className="py-8 text-center text-sm text-muted-foreground">{staleItems.length ? t("decisions.empty.staleBelow", { defaultValue: "No current cards. Stale cards are below." }) : t("whatNeedsMe.empty.snoozedBelow", { defaultValue: "No archived cards. Snoozed cards are below." })}</p>
-        : <EmptyState placement="upper" message={pendingItems.length ? t("decisions.empty.noOpenMatches", { defaultValue: "No open decisions match these filters." }) : waitingOpen ? t("decisions.empty.nothingWaiting", { defaultValue: "Nothing is waiting." }) : view === "mine" && feed.data?.waitingCount ? t("decisions.empty.caughtUpWithWaiting", { count: feed.data.waitingCount, defaultValue: `You’re caught up. ${feed.data.waitingCount} ${feed.data.waitingCount === 1 ? "item is" : "items are"} waiting.` }) : EMPTY_VIEW_TEXT[view]()} />
+        : <EmptyState placement="upper" message={pendingItems.length ? t("decisions.empty.noOpenMatches", { defaultValue: "No open decisions match these filters." }) : waitingOpen ? t("decisions.empty.nothingWaiting", { defaultValue: "Nothing is waiting." }) : view === "mine" && feed.data?.waitingCount ? t("decisions.empty.caughtUpWithWaiting", { count: feed.data.waitingCount, defaultValue: `You’re caught up. ${feed.data.waitingCount} ${feed.data.waitingCount === 1 ? "item is" : "items are"} waiting.` }) : EMPTY_VIEW_TEXT[view]} />
     )}
+    {threeColumn ? (
+      <DecisionInboxColumns
+        key={viewScopeKey}
+        groups={groups.map(([label, items]) => ({
+          label: groupBy === "type" ? NEEDS_YOU_SECTIONS[label as NeedsYouSection].title : label,
+          items,
+        }))}
+        selectedId={selectedCardId}
+        select={setSelectedCardId}
+        renderCard={renderCard}
+        settlingIds={settlingIds}
+        more={showMore}
+      />
+    ) : <>
     {groups.map(([label, items], index) => <div key={label} className="space-y-3" role={groupBy === "type" ? "group" : undefined} aria-label={groupBy === "type" ? NEEDS_YOU_SECTIONS[label as NeedsYouSection].title : undefined}>
       {groupBy === "type" ? index > 0 ? sectionHeading(label as NeedsYouSection) : null : label ? <h2 className="text-sm font-medium text-muted-foreground">{label}</h2> : null}
       <InboxLimitCards items={items} renderCard={renderCard} />
     </div>)}
-    {currentItems.length > renderLimit ? <Button variant="outline" onClick={() => setRenderLimit((value) => value + 40)}>{t("decisions.showMore", { defaultValue: "Show more decisions" })}</Button> : null}
+    {showMore}
+    </>}
     <AttentionStaleGroup items={staleItems} open={staleOpen} onToggle={() => setStaleOpen(open => !open)} onWithdrawAll={closeActions.withdrawAll}
       busy={closeActions.bulkPending} currentUserId={userId} userLabelMap={userLabelMap} titleOf={coordinatorCardTitle}>
       <InboxLimitCards items={staleItems} renderCard={renderCard} />
@@ -521,5 +924,70 @@ export function CoordinatorNeedsYou() {
     <AttentionSnoozedGroup count={snoozedItems.length} open={snoozedOpen} onToggle={() => setSnoozedOpen(open => !open)}>
       <InboxLimitCards items={snoozedItems} renderCard={renderCard} />
     </AttentionSnoozedGroup>
+    <Sheet open={isMobile && reviewPanelOpen} onOpenChange={(open) => { if (!open) setReviewPanelOpen(false); }}>
+      <SheetContent
+        side="bottom"
+        className="max-h-(--sz-85dvh) gap-0 overflow-hidden p-0 pb-(--sz-safe-bottom)"
+        data-testid="mobile-coordinator-review-sheet"
+      >
+        <SheetHeader className="border-b border-border px-4 py-3 pr-10">
+          <SheetTitle className="truncate text-sm">{mobileActiveTab?.label ?? "Review"}</SheetTitle>
+        </SheetHeader>
+        {reviewTabs.tabs.length > 1 ? (
+          <div className="flex items-center gap-1 overflow-x-auto border-b border-border px-4 py-2" role="tablist" aria-label="Open review artifacts">
+            {reviewTabs.tabs.map((tab) => {
+              const selected = tab.id === mobileActiveTab?.id;
+              return (
+                <div key={tab.id} className="inline-flex shrink-0 items-center rounded-md border border-border">
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={selected}
+                    onClick={() => selectReviewTab(tab.id)}
+                    className={cn(
+                      "px-2.5 py-1 text-xs",
+                      selected ? "bg-secondary font-medium text-foreground" : "text-muted-foreground hover:text-foreground",
+                    )}
+                  >
+                    {tab.label}
+                  </button>
+                  <button
+                    type="button"
+                    aria-label={`Close ${tab.label}`}
+                    onClick={() => closeReviewTab(tab.id)}
+                    className="px-1.5 py-1 text-muted-foreground hover:text-foreground"
+                  >
+                    <X className="size-3" />
+                  </button>
+                </div>
+              );
+            })}
+          </div>
+        ) : null}
+        <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4">
+          {mobileActiveTab && mobileActiveItem && mobileActiveArtifact ? (
+            <CoordinatorReviewPanel
+              key={mobileActiveTab.id}
+              companyId={selectedCompanyId}
+              item={mobileActiveItem}
+              artifact={mobileActiveArtifact}
+              agentMap={agentMap}
+              currentUserId={userId}
+              userLabelMap={userLabelMap}
+              onOpenTask={(href) => {
+                setReviewPanelOpen(false);
+                navigate(href);
+              }}
+              onResolved={() => {
+                closeReviewTab(mobileActiveTab.id);
+                if (reviewTabs.tabs.length <= 1) setReviewPanelOpen(false);
+              }}
+            />
+          ) : (
+            <p className="text-sm text-muted-foreground">This is no longer waiting on you.</p>
+          )}
+        </div>
+      </SheetContent>
+    </Sheet>
   </section></LayoutGroup>;
 }

@@ -6,6 +6,14 @@
   "bin": {
     "penclip": "./dist/index.js"
   },
+  "exports": {
+    ".": "./dist/index.js",
+    "./sdk": {
+      "types": "./dist/sdk.d.ts",
+      "import": "./dist/sdk.js",
+      "default": "./dist/sdk.js"
+    }
+  },
   "keywords": [
     "paperclip",
     "ai",
@@ -26,17 +34,21 @@
   "files": [
     "dist"
   ],
+  "bundleDependencies": [
+    "postgres",
+    "drizzle-orm"
+  ],
   "publishConfig": {
     "access": "public"
   },
   "scripts": {
     "dev": "tsx src/index.ts",
-    "build": "node --input-type=module -e \"import esbuild from 'esbuild'; import config from './esbuild.config.mjs'; await esbuild.build(config);\" && node ../scripts/fs-ops.mjs chmod dist/index.js",
+    "build": "node --input-type=module -e \"import esbuild from 'esbuild'; import config, { emitSdkTypes } from './esbuild.config.mjs'; await esbuild.build(config); emitSdkTypes();\" && node ../scripts/fs-ops.mjs chmod dist/index.js",
     "clean": "node ../scripts/fs-ops.mjs rm dist",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@clack/prompts": "^1.7.0",
+    "@clack/prompts": "^1.9.0",
     "@penclipai/adapter-claude-local": "workspace:*",
     "@penclipai/adapter-codebuddy-local": "workspace:*",
     "@penclipai/adapter-codex-local": "workspace:*",
@@ -53,11 +65,12 @@
     "@penclipai/db": "workspace:*",
     "@penclipai/server": "workspace:*",
     "@penclipai/shared": "workspace:*",
-    "drizzle-orm": "0.45.2",
+    "drizzle-orm": "0.45.4",
     "dotenv": "^17.4.2",
     "commander": "^15.0.0",
     "embedded-postgres": "^18.1.0-beta.16",
-    "picocolors": "^1.1.1"
+    "picocolors": "^1.1.1",
+    "postgres": "3.4.9"
   },
   "devDependencies": {
     "@types/node": "^24.0.0",

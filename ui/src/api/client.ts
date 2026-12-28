@@ -1,9 +1,11 @@
+import { markApiFetchNetworkFailure } from "@/lib/api-fetch-network-failure";
 import { intentionalAbortReason } from "@/lib/intentional-abort";
 import { getPageVisibility, getVisibilityHeaderValue } from "@/lib/page-visibility";
 import { getCurrentLocale, translateInstant } from "../i18n";
 import { tenantSessionRecovery } from "@/lib/tenant-session-recovery";
 import { ApiError, apiErrorFromResponse } from "./api-error";
-import { errorCopy } from "./errors";
+import { errorCopy, isTransientError } from "./errors";
+import { DEVICE_STORAGE_KEYS } from "@/lib/device-storage";
 export { ApiError, apiErrorFromResponse, type ApiErrorOptions } from "./api-error";
 import { readApiJson } from "./response";
 
@@ -21,7 +23,7 @@ const BASE = "/api";
 // Every same-origin API request made through `apiFetch` (the client, health,
 // session) fails with the chosen shape. Remove the key to end the outage.
 
-export const OUTAGE_SIMULATOR_STORAGE_KEY = "paperclipSimulateOutage";
+export const OUTAGE_SIMULATOR_STORAGE_KEY = DEVICE_STORAGE_KEYS.outageSimulator;
 
 export type SimulatedOutage =
   | { kind: "network"; durationMs: number | null }
@@ -97,7 +99,12 @@ export async function apiFetch(input: string, init?: RequestInit): Promise<Respo
     if (outage.kind === "network") throw new TypeError("Failed to fetch");
     return simulatedOutageResponse(outage);
   }
-  return fetch(input, init);
+  try {
+    return await fetch(input, init);
+  } catch (err) {
+    if (isTransientError(err)) markApiFetchNetworkFailure(err);
+    throw err;
+  }
 }
 
 export interface RequestOptions {

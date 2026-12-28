@@ -1,29 +1,25 @@
 import { useTranslation } from "react-i18next";
 import { translateInstant } from "@/i18n";
-import {
-  Fragment,
-  useCallback,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-  type ReactNode,
-} from "react";
+import { uiStyle } from "@/lib/ui-refresh";
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
+import { useAttentionPrioritization } from "../hooks/useAttentionPrioritization";
 import { useCoordinatorWorkspaceEnabled } from "../hooks/useCoordinatorWorkspaceEnabled";
+import { usePageContentReady } from "../hooks/usePageContentReady";
 import { CoordinatorNeedsYou } from "../components/coordinator/CoordinatorNeedsYou";
 import { CheckCircle2, History, Inbox } from "lucide-react";
 import type { Agent, AttentionItem, AttentionPersonalView, AttentionSubject } from "@penclipai/shared";
 import { useNavigate, useSearchParams } from "@/lib/router";
 import { accessApi } from "../api/access";
 import { attentionApi } from "../api/attention";
-import { agentsApi } from "../api/agents";
+import { companyAgentsQuery } from "@/lib/company-agents-query";
+import { focusAwareExperimentalSettingsQueryOptions } from "@/api/companies-query";
 import { decisionsApi } from "../api/decisions";
 import { useCompany } from "../context/CompanyContext";
 import { useBreadcrumbs } from "../context/BreadcrumbContext";
-import { useAttentionBadge, useAttentionCloseActions, useAttentionEveryoneView, useClaimAttentionItem, useDismissAttentionReceipt } from "../hooks/useAttentionViews";
+import { ATTENTION_VIEW_FEED_STALE_TIME_MS, useAttentionBadge, useAttentionCloseActions, useAttentionEveryoneView, useAttentionViewFeed, useClaimAttentionItem, useDismissAttentionReceipt } from "../hooks/useAttentionViews";
 import { ATTENTION_VIEW_PARAM, parseAttentionView } from "../lib/attention-views";
-import { buildCompanyUserLabelMap } from "../lib/company-members";
+import { buildCompanyUserLabelMap, buildCompanyUserProfileMap } from "../lib/company-members";
 import { AttentionReceiptList, AttentionUnassignedBanner, AttentionViewSwitch } from "../components/AttentionViews";
 import { AttentionSnoozedGroup, AttentionStaleGroup } from "../components/AttentionCloseMenu";
 import { DecisionHistoryPanel } from "../components/DecisionHistoryPanel";
@@ -42,21 +38,19 @@ import {
   isInlineResolvable,
   loadAttentionFilters,
   loadAttentionGroupBy,
-  loadAttentionSortOrder,
   loadCollapsedAttentionGroupKeys,
   buildDeskShelves,
+  buildPriorityShelves,
   planAttentionRenderRows,
   resolveAttentionDateRange,
   saveAttentionFilters,
   saveAttentionGroupBy,
-  saveAttentionSortOrder,
   saveCollapsedAttentionGroupKeys,
   sortAttentionItems,
   type AttentionDateRangeId,
   type AttentionFilterState,
   type AttentionGroup,
   type AttentionGroupBy,
-  type AttentionSortOrder,
 } from "../lib/attention";
 import {
   hasBlockingShortcutDialog,
@@ -123,7 +117,10 @@ function findScrollContainer(element: HTMLElement | null): HTMLElement | null {
 
 export function WhatNeedsMe() {
   const { enabled } = useCoordinatorWorkspaceEnabled();
-  return enabled ? <CoordinatorNeedsYou /> : <ClassicWhatNeedsMe />;
+  const { data: settings } = useQuery(focusAwareExperimentalSettingsQueryOptions);
+  const threeColumn = settings?.canUseThreeColumnDecisionInbox === true
+    && settings.enableThreeColumnDecisionInbox;
+  return enabled || threeColumn ? <CoordinatorNeedsYou threeColumn={threeColumn} /> : <ClassicWhatNeedsMe />;
 }
 
 function ClassicWhatNeedsMe() {
@@ -150,7 +147,6 @@ function ClassicWhatNeedsMe() {
 
   // Toolbar preferences (persisted to localStorage, Inbox pattern).
   const [groupBy, setGroupBy] = useState<AttentionGroupBy>(() => loadAttentionGroupBy());
-  const [sortOrder, setSortOrder] = useState<AttentionSortOrder>(() => loadAttentionSortOrder());
   const [filters, setFilters] = useState<AttentionFilterState>(() => defaultAttentionFilterState);
   const [collapsedGroupKeys, setCollapsedGroupKeys] = useState<Set<string>>(() => new Set());
   // The Archived view's Snoozed group starts open (PAP-749 plan §3).
@@ -216,10 +212,12 @@ function ClassicWhatNeedsMe() {
     setCollapsedGroupKeys(loadCollapsedAttentionGroupKeys(selectedCompanyId));
   }, [selectedCompanyId]);
 
-  const feedQuery = useQuery({
-    // Distinct from the sidebar badge's `queryKeys.attention` so dismissed rows
-    // (needed for the curtains) never inflate the badge count. Invalidating the
-    // `["attention", companyId]` prefix still cascades to this query.
+  const hasActivityBounds = Boolean(activityBounds.activitySince || activityBounds.activityUntil);
+  const useSharedMineFeed = view === "mine" && !hasActivityBounds;
+  const sharedMineFeedQuery = useAttentionViewFeed(selectedCompanyId, "mine", {
+    enabled: useSharedMineFeed,
+  });
+  const customFeedQuery = useQuery({
     queryKey: [
       ...queryKeys.attention(selectedCompanyId!),
       currentUserId,
@@ -233,15 +231,18 @@ function ClassicWhatNeedsMe() {
       view,
       ...activityBounds,
     }),
-    enabled: !!selectedCompanyId && !!currentUserId,
-    refetchOnWindowFocus: true,
+    enabled: !!selectedCompanyId && !!currentUserId && !useSharedMineFeed,
+    staleTime: ATTENTION_VIEW_FEED_STALE_TIME_MS,
+    refetchOnWindowFocus: false,
   });
+  const feedQuery = useSharedMineFeed ? sharedMineFeedQuery : customFeedQuery;
   const { data: feed, isLoading } = feedQuery;
   const feedView = useQueryView(feedQuery);
+  const feedWaiting = feedView.kind === "loading" || feedView.kind === "reconnecting";
+  usePageContentReady(!selectedCompanyId || !currentUserId || !feedWaiting);
 
   const { data: agents } = useQuery({
-    queryKey: queryKeys.agents.list(selectedCompanyId!),
-    queryFn: () => agentsApi.list(selectedCompanyId!),
+    ...companyAgentsQuery(selectedCompanyId!),
     enabled: !!selectedCompanyId,
   });
 
@@ -274,6 +275,7 @@ function ClassicWhatNeedsMe() {
     enabled: !!selectedCompanyId,
   });
   const userLabelMap = useMemo(() => buildCompanyUserLabelMap(userDirectory?.users), [userDirectory?.users]);
+  const userProfileMap = useMemo(() => buildCompanyUserProfileMap(userDirectory?.users), [userDirectory?.users]);
 
   // Every Close… verb goes through the one close API (PAP-749 plan §2). The row
   // hides at once; it comes back if the server refuses.
@@ -343,19 +345,31 @@ function ClassicWhatNeedsMe() {
     [deskItems, i18n.language],
   );
 
+  const {
+    prioritizationActive,
+    sortOrder,
+    updateSortOrder,
+    resetPrioritization,
+    resettingPrioritization,
+  } = useAttentionPrioritization({
+    companyId: selectedCompanyId,
+    view,
+    meta: feed?.prioritization,
+  });
+
   // Filter → sort → group, all client-side so switching re-buckets without a
   // refetch. In the default (ungrouped) view the desk groups by arrival —
-  // "New today" then translateInstant("Earlier") — with a "Decide now" shelf only when something
-  // carries an explicit, due decide-by. Any explicit
-  // group-by keeps the Inbox-style activity grouping.
+
   const groups = useMemo<AttentionGroup[]>(() => {
     const filtered = filterAttentionItems(deskItems, filters, searchQuery);
     if (groupBy === "none") {
-      return buildDeskShelves(filtered, now);
+      return sortOrder === "priority" && prioritizationActive
+        ? buildPriorityShelves(filtered, now)
+        : buildDeskShelves(filtered, now);
     }
     const sorted = sortAttentionItems(filtered, sortOrder);
     return groupAttentionItems(sorted, groupBy);
-  }, [deskItems, filters, sortOrder, groupBy, now, i18n.language]);
+  }, [deskItems, filters, searchQuery, sortOrder, prioritizationActive, groupBy, now]);
 
   const visibleStaleItems = useMemo(
     () => sortAttentionItems(filterAttentionItems(staleItems, filters, searchQuery), sortOrder),
@@ -512,10 +526,6 @@ function ClassicWhatNeedsMe() {
   const updateGroupBy = (next: AttentionGroupBy) => {
     setGroupBy(next);
     saveAttentionGroupBy(next);
-  };
-  const updateSortOrder = (next: AttentionSortOrder) => {
-    setSortOrder(next);
-    saveAttentionSortOrder(next);
   };
   const updateFilters = (next: AttentionFilterState) => {
     setFilters(next);
@@ -714,11 +724,14 @@ function ClassicWhatNeedsMe() {
           onGroupByChange={updateGroupBy}
           sortOrder={sortOrder}
           onSortOrderChange={updateSortOrder}
+          prioritizationActive={prioritizationActive}
+          onResetPrioritization={resetPrioritization}
+          resettingPrioritization={resettingPrioritization}
         />
       </div>
 
       <AttentionReceiptList receipts={receipts} userLabelMap={userLabelMap}
-        onDismiss={receiptActions.dismiss} dismissingId={receiptActions.dismissingId} onOpen={navigate} />
+        onDismiss={receiptActions.dismiss} dismissingId={receiptActions.dismissingId} />
 
       {/* Queue quicklinks + date-range chips (§4.1–§4.2). The rail self-hides
           when the company has no queues; the chips filter the desk server-side. */}
@@ -757,7 +770,7 @@ function ClassicWhatNeedsMe() {
                       collapsed={collapsed}
                       onToggle={() => toggleGroupCollapse(group.key)}
                       trailing={
-                        <span className="text-xs tabular-nums text-muted-foreground">{group.items.length}</span>
+                        <span className="count-badge text-xs tabular-nums text-muted-foreground">{group.items.length}</span>
                       }
                     />
                   )}
@@ -792,7 +805,7 @@ function ClassicWhatNeedsMe() {
                           return (
                             <Fragment key={item.id}>
                               {header}
-                              <div className={bundleId ? "border-l-2 border-violet-500/40 pl-3" : undefined}>
+                              <div className={bundleId ? uiStyle("border-l-2 border-violet-500/40 pl-3", "border-l-2 border-review/30 pl-3") : undefined}>
                                 <AttentionQueueRow
                                   item={item}
                                   companyId={selectedCompanyId}
@@ -809,6 +822,7 @@ function ClassicWhatNeedsMe() {
                                   showTriage
                                   currentUserId={currentUserId}
                                   userLabelMap={userLabelMap}
+                                  userProfileMap={userProfileMap}
                                   onClaim={handleClaim}
                                   claiming={claimingId === item.id}
                                   selected={selectionFromKeyboard && selectedAttentionId === item.id}
@@ -852,6 +866,7 @@ function ClassicWhatNeedsMe() {
                 agents={agents}
                 currentUserId={currentUserId}
                 userLabelMap={userLabelMap}
+                userProfileMap={userProfileMap}
                 onClaim={handleClaim}
                 claiming={claimingId === item.id}
                 evidence={attentionObligationEvidence(obligations, item)}
@@ -883,6 +898,7 @@ function ClassicWhatNeedsMe() {
                 agents={agents}
                 currentUserId={currentUserId}
                 userLabelMap={userLabelMap}
+                userProfileMap={userProfileMap}
                 onClaim={handleClaim}
                 claiming={claimingId === item.id}
                 evidence={attentionObligationEvidence(obligations, item)}
@@ -1012,11 +1028,9 @@ export function DecisionBundleHeader({
   useTranslation();
   const noun = count === 1 ? "decision" : "decisions";
   return (
-    <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 rounded-sm border-l-2 border-violet-500/60 bg-violet-500/5 px-3 py-1.5 text-xs">
-      <span className="font-semibold text-violet-800 dark:text-violet-200">
-        {agentName ?? translateInstant("whatNeedsMe.bundle.agent")}{" "}
-        {translateInstant("whatNeedsMe.proposed")}{" "}
-        {translateInstant("whatNeedsMe.decisionCount", { count, defaultValue: `${count} ${count === 1 ? "decision" : "decisions"}` })}
+    <div className={`flex flex-wrap items-center gap-x-1.5 gap-y-0.5 rounded-sm border-l-2 ${uiStyle("border-violet-500/60 bg-violet-500/5", "border-review/30 bg-review-surface")} px-3 py-1.5 text-xs`}>
+      <span className={uiStyle("font-semibold text-violet-800 dark:text-violet-200", "font-semibold text-review")}>
+        {agentName ?? translateInstant("whatNeedsMe.bundle.agent")} proposed {count} {noun}
       </span>
       {originIssue && (originIssue.identifier || originIssue.title) && (
         <span className="text-muted-foreground">
@@ -1078,8 +1092,8 @@ function ZeroState({ view }: { view: AttentionPersonalView }) {
   const { t } = useTranslation();
   return (
     <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-border py-20 text-center">
-      <div className="mb-4 rounded-full bg-green-500/10 p-4">
-        <CheckCircle2 className="h-10 w-10 text-green-500" />
+      <div className={uiStyle("mb-4 rounded-full bg-green-500/10 p-4", "mb-4 rounded-full bg-success-surface p-4")}>
+        <CheckCircle2 className={uiStyle("h-10 w-10 text-green-500", "h-10 w-10 text-success")} />
       </div>
       <p className="text-lg font-semibold text-foreground">
         {view === "mine"

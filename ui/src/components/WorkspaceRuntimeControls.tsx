@@ -1,5 +1,6 @@
 import { translateInstant } from "@/i18n";
 import { useTranslation } from "react-i18next";
+import { uiStyle } from "@/lib/ui-refresh";
 import type {
   WorkspaceCommandDefinition,
   RuntimeExposureStatus,
@@ -491,7 +492,7 @@ function CommandSection({
                     <Badge variant="outline" className={cn(
                       "px-2.5 py-1 text-(length:--text-micro)",
                       item.healthStatus === "healthy"
-                        ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"
+                        ? uiStyle("border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300", "border-success/30 bg-success-surface text-success")
                         : item.healthStatus === "unhealthy"
                           ? "border-destructive/30 bg-destructive/10 text-destructive"
                           : "border-border text-muted-foreground",
@@ -535,7 +536,7 @@ export function WorkspaceRuntimeControls({
               className={cn(
                 "gap-1.5 px-2.5 py-1",
                 runningCount > 0
-                  ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"
+                  ? uiStyle("border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300", "border-success/30 bg-success-surface text-success")
                   : "border-border bg-background text-muted-foreground",
               )}
             >

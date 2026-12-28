@@ -126,6 +126,7 @@ describe("workspace snapshot threads", () => {
       return result;
     });
     await mergeDirectoryWithBaseline({
+      checkRepositories: false,
       baseline, sourceDir: source, targetDir: target, workspaceSnapshotIsolation: "worker",
       ...(supplied ? { snapshots: { source: supplied } } : {}),
     });
@@ -142,5 +143,12 @@ describe("workspace snapshot threads", () => {
     snapshots.push(isolated);
     expect(isolated.entries).toBeInstanceOf(Map);
     expect(isolated.entries.size).toBe(1);
+  });
+
+  it("declares the worker's TypeScript loader as a production dependency", async () => {
+    const manifest = JSON.parse(await fs.readFile(new URL("../package.json", import.meta.url), "utf8"));
+    expect(manifest.exports["."]).toMatch(/\.ts$/);
+    expect(manifest.dependencies?.tsx).toBeDefined();
+    expect(manifest.devDependencies?.tsx).toBeUndefined();
   });
 });

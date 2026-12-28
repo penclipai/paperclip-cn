@@ -1,4 +1,5 @@
 import { useTranslation } from "react-i18next";
+import { uiStyle } from "@/lib/ui-refresh";
 import {
   useEffect,
   useId,
@@ -103,7 +104,7 @@ export function describeUnavailable(reason: string): { title: string; body: stri
     };
   }
   return {
-    icon: <AlertTriangle aria-hidden="true" className="h-5 w-5 text-amber-500" />,
+    icon: <AlertTriangle aria-hidden="true" className={uiStyle("h-5 w-5 text-amber-500", "h-5 w-5 text-warning")} />,
     title: translateInstant("workspaceFiles.unavailable.generic.title", { defaultValue: "Workspace unavailable" }),
     body: translateInstant("workspaceFiles.unavailable.generic.body", { defaultValue: "These workspace files can't be browsed right now." }),
   };
@@ -1047,7 +1048,7 @@ export function WorkspaceFileBrowser({
   } else if (listKind === "error" || (changedFilesTemporarilyUnavailable && !data)) {
     body = (
       <StateMessage
-        icon={<AlertTriangle aria-hidden="true" className="h-5 w-5 text-amber-500" />}
+        icon={<AlertTriangle aria-hidden="true" className={uiStyle("h-5 w-5 text-amber-500", "h-5 w-5 text-warning")} />}
         title={changedFilesTemporarilyUnavailable ? "Changed files temporarily unavailable" : "Couldn't load files"}
         body={
           changedFilesTemporarilyUnavailable

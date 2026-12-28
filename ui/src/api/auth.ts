@@ -6,6 +6,7 @@ import {
   type CurrentUserProfile,
   type UpdateCurrentUserProfile,
 } from "@penclipai/shared";
+import { consumeEarlySessionBootstrap } from "@/lib/early-shell-bootstrap";
 import { redactUrlSecrets } from "@/lib/redact-url-secrets";
 import { getCurrentLocale } from "../i18n";
 import { tenantSessionRecovery } from "@/lib/tenant-session-recovery";
@@ -165,6 +166,14 @@ async function authPatch<T>(path: string, body: Record<string, unknown>, parse: 
 
 export const authApi = {
   getSession: async (): Promise<BoardBootstrapSession | null> => {
+    const earlySession = consumeEarlySessionBootstrap();
+    if (earlySession) {
+      const earlyPayload = await earlySession;
+      if (earlyPayload) {
+        const session = toSession(earlyPayload);
+        if (session) return session;
+      }
+    }
     const res = await apiFetch("/api/auth/get-session", {
       credentials: "include",
       headers: { Accept: "application/json", "Accept-Language": getCurrentLocale() },

@@ -15,31 +15,34 @@ import { queryKeys } from "../lib/queryKeys";
 import { ArtifactEmptyGraphic } from "@/components/artifacts/v1/ArtifactEmptyGraphic";
 import { EmptyState } from "../components/EmptyState";
 import { PageSkeleton } from "../components/PageSkeleton";
-import { QueryErrorState, useQueryView } from "../components/QueryView";
+import { QueryErrorState, isQueryViewSettled, useQueryView } from "../components/QueryView";
 import { ArtifactCard } from "../components/artifacts/ArtifactCard";
 import { ArtifactGroupCard } from "../components/artifacts/ArtifactGroupCard";
 import { useSearchParams, Link } from "@/lib/router";
-import { ArtifactsToolbar } from "@/components/artifacts/ArtifactsToolbar";
+import { ArtifactLayoutToggle, ArtifactsToolbar, ARTIFACT_KIND_FILTERS, type ArtifactsLayout } from "@/components/artifacts/ArtifactsToolbar";
+import { useArtifactPreview } from "@/components/artifacts/ArtifactPreview";
+import { ArtifactsListView } from "@/components/artifacts/ArtifactsListView";
 import { ArtifactSingleTile, ArtifactStackTile, ArtifactTileGrid, ArtifactsV1Filters, artifactsV1View, subjectFromCompanyArtifact, type ArtifactsV1View } from "@/components/artifacts/v1";
 import { useArtifactsV1Enabled } from "@/hooks/useArtifactsV1Enabled";
+import { usePageContentReady } from "../hooks/usePageContentReady";
+import { DEVICE_STORAGE_KEYS } from "@/lib/device-storage";
+export { ARTIFACT_KIND_FILTERS, ARTIFACT_GROUP_OPTIONS, artifactGroupByLabel } from "@/components/artifacts/ArtifactsToolbar";
 
 const ARTIFACTS_PAGE_SIZE = 30;
 const SEARCH_DEBOUNCE_MS = 250;
 
-export const ARTIFACT_KIND_FILTERS: { value: ArtifactKindFilter; label: string }[] = [
-  { value: "all", get label() { return translateInstant("artifacts.filter.all"); } },
-  { value: "image", get label() { return translateInstant("artifacts.filter.images"); } },
-  { value: "video", get label() { return translateInstant("artifacts.filter.videos"); } },
-  { value: "document", get label() { return translateInstant("newIssue.documents"); } },
-  { value: "text", get label() { return translateInstant("artifacts.filter.text"); } },
-  { value: "file", get label() { return translateInstant("artifacts.filter.files"); } },
-];
+const LAYOUT_STORAGE_KEY = DEVICE_STORAGE_KEYS.artifactsLayout;
+const LAYOUTS = new Set<ArtifactsLayout>(["grid", "compact", "list"]);
 
-export const ARTIFACT_GROUP_OPTIONS: { value: ArtifactGroupBy; label: string }[] = [
-  { value: "none", get label() { return translateInstant("None"); } },
-  { value: "task", get label() { return translateInstant("Task"); } },
-  { value: "parent_task", get label() { return translateInstant("artifacts.group.parentTask"); } },
-];
+function readStoredLayout(): ArtifactsLayout {
+  try {
+    const stored = window.localStorage.getItem(LAYOUT_STORAGE_KEY);
+    return stored && LAYOUTS.has(stored as ArtifactsLayout) ? (stored as ArtifactsLayout) : "grid";
+  } catch {
+    return "grid";
+  }
+}
+
 const KIND_VALUES = new Set(ARTIFACT_KIND_FILTERS.map((filter) => filter.value));
 
 function parseGroupBy(value: string | null): ArtifactGroupBy {
@@ -53,9 +56,6 @@ function parseKind(value: string | null): ArtifactKindFilter {
     : "all";
 }
 
-export function artifactGroupByLabel(value: ArtifactGroupBy): string {
-  return ARTIFACT_GROUP_OPTIONS.find((option) => option.value === value)?.label ?? translateInstant("None");
-}
 export function Artifacts() {
   useTranslation();
   const { selectedCompanyId } = useCompany();
@@ -67,7 +67,17 @@ export function Artifacts() {
   const urlGroupBy = parseGroupBy(searchParams.get("groupBy"));
   // Artifacts V1 has one row of views: a kind is always a flat view, so a kind in the URL
   // overrides a grouping there — the view row then says what the page shows.
-  const groupBy: ArtifactGroupBy = v1 && kind !== "all" ? "none" : urlGroupBy;
+  const groupBy: ArtifactGroupBy = !v1 ? urlGroupBy : kind !== "all" || urlGroupBy === "none" ? "none" : "task";
+  const [layout, setLayout] = useState<ArtifactsLayout>(readStoredLayout);
+  const selectLayout = useCallback((next: ArtifactsLayout) => {
+    setLayout(next);
+    try {
+      window.localStorage.setItem(LAYOUT_STORAGE_KEY, next);
+    } catch {
+      return;
+    }
+  }, []);
+  const preview = useArtifactPreview();
   const groupIssueId = searchParams.get("groupIssueId") ?? undefined;
 
   const [draftQuery, setDraftQuery] = useState(query);
@@ -104,13 +114,12 @@ export function Artifacts() {
 
   const updateParams = useCallback(
     (mutate: (next: URLSearchParams) => void) => {
-      setSearchParams((prev) => {
-        const next = new URLSearchParams(prev);
-        mutate(next);
-        return next;
-      });
+      const next = new URLSearchParams(searchParams);
+      mutate(next);
+      if (next.toString() === searchParams.toString()) return;
+      setSearchParams(next);
     },
-    [setSearchParams],
+    [searchParams, setSearchParams],
   );
 
   const selectKind = useCallback(
@@ -190,18 +199,24 @@ export function Artifacts() {
 
   const artifactsQuery = useInfiniteQuery({
     queryKey: queryKeys.artifacts.list(selectedCompanyId!, kind, query, groupBy, groupIssueId),
-    queryFn: ({ pageParam }) =>
-      artifactsApi.list(selectedCompanyId!, {
-        kind,
-        q: query || undefined,
-        groupBy,
-        groupIssueId,
-        limit: ARTIFACTS_PAGE_SIZE,
-        cursor: pageParam,
-      }),
+    queryFn: ({ pageParam, signal }) =>
+      artifactsApi.list(
+        selectedCompanyId!,
+        {
+          kind,
+          q: query || undefined,
+          groupBy,
+          groupIssueId,
+          limit: ARTIFACTS_PAGE_SIZE,
+          cursor: pageParam,
+        },
+        { signal },
+      ),
     enabled: !!selectedCompanyId,
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (lastPage) => lastPage.nextCursor ?? undefined,
+    staleTime: 30_000,
+    refetchOnWindowFocus: false,
   });
   const {
     data,
@@ -211,18 +226,25 @@ export function Artifacts() {
     fetchNextPage,
   } = artifactsQuery;
   const artifactsView = useQueryView(artifactsQuery);
+  usePageContentReady(
+    !selectedCompanyId ||
+      isQueryViewSettled(artifactsView.kind),
+    null,
+    { enabled: Boolean(selectedCompanyId) },
+  );
 
   useEffect(() => {
     const target = loadMoreRef.current;
-    if (!target || !hasNextPage || isFetchingNextPage) return;
+    if (!target || !hasNextPage || isFetching || isFetchingNextPage) return;
     const observer = new IntersectionObserver((entries) => {
       if (entries.some((entry) => entry.isIntersecting)) {
+        observer.disconnect();
         void fetchNextPage();
       }
     }, { rootMargin: "320px 0px" });
     observer.observe(target);
     return () => observer.disconnect();
-  }, [fetchNextPage, hasNextPage, isFetchingNextPage]);
+  }, [fetchNextPage, hasNextPage, isFetching, isFetchingNextPage]);
 
   const artifacts = useMemo(() => data?.pages.flatMap((page) => page.artifacts) ?? [], [data]);
   const groups = useMemo(
@@ -252,6 +274,7 @@ export function Artifacts() {
 
   const showGroupCards = viewingStackList;
   const items = showGroupCards ? groups : artifacts;
+  const singleArtifacts = showGroupCards ? groups.flatMap((group) => (group.count === 1 && group.previewArtifacts[0] ? [group.previewArtifacts[0]] : [])) : artifacts;
 
   const emptyMessage = showGroupCards
     ? searching
@@ -275,6 +298,7 @@ export function Artifacts() {
         kind={kind}
         onKindChange={selectKind}
         filters={v1 ? <ArtifactsV1Filters view={artifactsV1View(groupBy, kind)} onViewChange={selectV1View} /> : undefined}
+        viewControls={v1 ? <ArtifactLayoutToggle layout={layout} onLayoutChange={selectLayout} /> : undefined}
       />
 
       {viewingSelectedStack ? (
@@ -313,29 +337,34 @@ export function Artifacts() {
         <>
           {/* Artifacts V1 (doc/plans/2026-10-22-artifacts-mvp-v1.md): a task with several artifacts is a stack
               whose newest artifact is the first page; a task with one, and every flat view, is a single tile. */}
-          <ArtifactTileGrid>
-            {showGroupCards
-              ? groups.map((group) => {
-                  const preview = group.previewArtifacts[0];
-                  if (group.count > 1 || !preview) {
-                    return (
-                      <ArtifactStackTile
-                        key={group.id}
-                        identifier={group.issue.identifier}
-                        title={group.title}
-                        count={group.count}
-                        updatedAt={group.updatedAt}
-                        front={preview ? subjectFromCompanyArtifact(preview) : { kind: "file", title: group.title, updatedAt: group.updatedAt, taskIdentifier: group.issue.identifier }}
-                        to={stackTo(group.issue.id)}
-                      />
-                    );
-                  }
-                  return <ArtifactSingleTile key={group.id} subject={subjectFromCompanyArtifact(preview)} to={preview.href} />;
-                })
-              : artifacts.map((artifact) => (
-                  <ArtifactSingleTile key={`${artifact.source}:${artifact.id}`} subject={subjectFromCompanyArtifact(artifact)} to={artifact.href} />
-                ))}
-          </ArtifactTileGrid>
+          {layout === "list" ? (
+            <ArtifactsListView companyId={selectedCompanyId} groups={showGroupCards ? groups : null} artifacts={artifacts} kind={kind} query={query} openTarget={preview.openTarget} />
+          ) : (
+            <ArtifactTileGrid layout={layout}>
+              {showGroupCards
+                ? groups.map((group) => {
+                    const first = group.previewArtifacts[0];
+                    if (group.count > 1 || !first) {
+                      return (
+                        <ArtifactStackTile
+                          key={group.id}
+                          identifier={group.issue.identifier}
+                          title={group.title}
+                          count={group.count}
+                          updatedAt={group.updatedAt}
+                          front={first ? subjectFromCompanyArtifact(first) : { kind: "file", title: group.title, updatedAt: group.updatedAt, taskIdentifier: group.issue.identifier }}
+                          to={stackTo(group.issue.id)}
+                        />
+                      );
+                    }
+                    return <ArtifactSingleTile key={group.id} subject={subjectFromCompanyArtifact(first)} {...preview.openTarget(first, singleArtifacts)} />;
+                  })
+                : artifacts.map((artifact) => (
+                    <ArtifactSingleTile key={`${artifact.source}:${artifact.id}`} subject={subjectFromCompanyArtifact(artifact)} {...preview.openTarget(artifact, artifacts)} />
+                  ))}
+            </ArtifactTileGrid>
+          )}
+          {preview.modal}
           <div ref={loadMoreRef} className="flex min-h-10 items-center justify-center pb-2 text-xs text-muted-foreground">
             {isFetchingNextPage ? translateInstant("artifacts.loadingMore") : hasNextPage ? null : isFetching ? translateInstant("artifacts.updating") : null}
           </div>

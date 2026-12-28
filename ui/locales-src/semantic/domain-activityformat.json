@@ -974,6 +974,11 @@
     "zh-CN": "解析了文件引用：",
     "reviewedEnglishHash": "2e8a924384d46f0e89ae8037131ddf73d02c921560d5d77085d9916b0b39ff43"
   },
+  "activityFormat.row.issue.message_undone": {
+    "en": "undid their last message",
+    "zh-CN": "撤回了上一条消息",
+    "reviewedEnglishHash": "9b6bcdb327d3a2000712e9693f2f2b20d5f4af8f24497c85c194cbf674e65f44"
+  },
   "activityFormat.row.issue.monitor_cleared": {
     "en": "cleared monitor on",
     "zh-CN": "清除了监控：",

@@ -1,5 +1,6 @@
 import { translateInstant } from "@/i18n";
 import { useTranslation } from "react-i18next";
+import { uiStyle } from "@/lib/ui-refresh";
 import { AgentAvatar } from "@/components/AgentAvatar";
 import { useState, type ReactElement } from "react";
 import type { Agent } from "@penclipai/shared";
@@ -12,6 +13,15 @@ import { FlyoutAppearanceProvider, FlyoutHeader, FlyoutOptions } from "./ui/flyo
 import { Check, User } from "lucide-react";
 import { cn } from "../lib/utils";
 import { getRoleLabels } from "./agent-config-primitives";
+
+const managerNameCollator = new Intl.Collator(undefined, { sensitivity: "base", numeric: true });
+
+export function reportsToPickerRows(agents: Agent[], excludeAgentIds: string[] = []): Agent[] {
+  const exclude = new Set(excludeAgentIds);
+  return agents
+    .filter((a) => a.status !== "terminated" && !exclude.has(a.id))
+    .sort((left, right) => managerNameCollator.compare(left.name, right.name));
+}
 
 export function ReportsToPicker({
   agents,
@@ -37,10 +47,8 @@ export function ReportsToPicker({
   useTranslation();
   const roleLabels = getRoleLabels();
   const [open, setOpen] = useState(false);
-  const exclude = new Set(excludeAgentIds);
-  const rows = agents.filter(
-    (a) => a.status !== "terminated" && !exclude.has(a.id),
-  );
+  const rows = reportsToPickerRows(agents, excludeAgentIds);
+  const disabledIds = new Set(disabledAgentIds);
   const current = value ? agents.find((a) => a.id === value) : null;
   const terminatedManager = current?.status === "terminated";
   const unknownManager = Boolean(value && !current);
@@ -52,7 +60,7 @@ export function ReportsToPicker({
           type="button"
           className={cn(
             "inline-flex max-w-full min-w-0 items-center gap-1.5 overflow-hidden rounded-md border border-border px-2 py-1 text-xs hover:bg-accent/50 transition-colors",
-            terminatedManager && "border-amber-600/45 bg-amber-500/5",
+            terminatedManager && uiStyle("border-amber-600/45 bg-amber-500/5", "border-warning/30 bg-warning-surface"),
             disabled && "opacity-60 cursor-not-allowed",
           )}
           disabled={disabled}
@@ -68,7 +76,7 @@ export function ReportsToPicker({
               <span
                 className={cn(
                   "min-w-0 truncate",
-                  terminatedManager && "text-amber-900 dark:text-amber-200",
+                  terminatedManager && uiStyle("text-amber-900 dark:text-amber-200", "text-warning"),
                 )}
               >
                 {`Reports to ${current.name}${terminatedManager ? " (terminated)" : ""}`}
@@ -119,8 +127,8 @@ export function ReportsToPicker({
             type="button"
             key={a.id}
             aria-pressed={a.id === value}
-            disabled={disabledAgentIds.includes(a.id)}
-            title={disabledAgentIds.includes(a.id) ? "Would create a reporting loop" : undefined}
+            disabled={disabledIds.has(a.id)}
+            title={disabledIds.has(a.id) ? "Would create a reporting loop" : undefined}
             className={cn(
               "flex items-center gap-2 w-full min-w-0 px-2 py-1.5 text-xs rounded hover:bg-accent/50 overflow-hidden disabled:opacity-50 disabled:cursor-not-allowed",
               a.id === value && "bg-accent",

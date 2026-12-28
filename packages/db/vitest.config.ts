@@ -5,7 +5,7 @@ export default defineConfig({
     environment: "node",
     hookTimeout: 30_000,
     teardownTimeout: 30_000,
-    include: ["src/**/*.test.ts"],
+    include: ["src/**/*.test.ts", "scripts/**/*.test.ts"],
     globalSetup: ["./src/test-embedded-postgres-global-setup.ts"],
     // Each DB suite owns an embedded PostgreSQL cluster. Concurrent Windows
     // workers contend for its native binaries and template directory, causing

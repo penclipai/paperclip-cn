@@ -1,10 +1,11 @@
 import { translateInstant } from "@/i18n";
 import { useTranslation } from "react-i18next";
 import type { ComponentProps } from "react";
-import type { IssueDocument } from "@penclipai/shared";
+import { onboardingWelcomeQuestionPayload, type IssueDocument } from "@penclipai/shared";
 import type { MentionOption } from "@/components/MarkdownEditor";
 import { IssueThreadInteractionCard } from "@/components/IssueThreadInteractionCard";
 import { RoutineSuggestionCard } from "@/components/RoutineSuggestionCard";
+import { ConnectedRoutineTemplateOfferCard } from "@/components/routines/ConnectedRoutineTemplateOfferCard";
 import { BarProposalCard } from "@/components/responsibilities/BarProposalCard";
 import { AutomationProposalCard } from "@/components/responsibilities/AutomationProposalCard";
 import { DashboardChangesCard } from "@/components/responsibilities/DashboardChangesCard";
@@ -12,12 +13,15 @@ import { AppLogo } from "@/pages/apps/AppLogo";
 import { MarkdownBody } from "@/components/MarkdownBody";
 import { Button } from "@/components/ui/button";
 import { CircleHelp, ChevronRight } from "lucide-react";
+import { isOnboardingWelcomeChoice } from "@/lib/onboarding-chat";
 import { shouldHideInteractionCard } from "@/lib/issue-thread-interactions";
 import { TaskChatCompactInteractionCard } from "./TaskChatCompactInteractionCard";
 import { TaskChatPlanPreviewCard } from "./TaskChatPlanPreviewCard";
 import { markdownToPlainText } from "@/lib/markdown-plain-text";
 import type { TaskChatInteractionItem } from "./task-chat-model";
 import { useCoordinatorWorkspaceEnabled } from "@/hooks/useCoordinatorWorkspaceEnabled";
+
+const welcomeChoicePayload = onboardingWelcomeQuestionPayload();
 
 type InteractionCardProps = Omit<
   ComponentProps<typeof IssueThreadInteractionCard>,
@@ -56,7 +60,10 @@ export function TaskChatInteractionCard({
 }: TaskChatInteractionCardProps) {
   useTranslation();
   const { enabled: coordinatorEnabled } = useCoordinatorWorkspaceEnabled();
-  const interaction = item.interaction;
+  const source = item.interaction;
+  const interaction = source.status === "pending" && source.kind === "ask_user_questions" && isOnboardingWelcomeChoice(source)
+    ? { ...source, payload: welcomeChoicePayload }
+    : source;
   // The timeline item owns the interaction's page anchor. The composer takeover
   // shows the same interaction at the same time, so it carries only the data
   // attribute: a DOM id must stay unique.
@@ -65,6 +72,16 @@ export function TaskChatInteractionCard({
   // it never takes over the composer.
   if (interaction.kind === "suggest_routine") {
     return presentation === "timeline" ? <RoutineSuggestionCard interaction={interaction} /> : null;
+  }
+  if (interaction.kind === "recommend_routine_template") {
+    return presentation === "timeline" ? (
+      <ConnectedRoutineTemplateOfferCard
+        interaction={interaction}
+        onAcceptRoutineTemplateOffer={cardProps.onAcceptRoutineTemplateOffer}
+        onDeclineRoutineTemplateOffer={cardProps.onDeclineRoutineTemplateOffer}
+        onUndoDeclineRoutineTemplateOffer={cardProps.onUndoDeclineRoutineTemplateOffer}
+      />
+    ) : null;
   }
   // So does a proposed bar: it sits in the conversation where it was made.
   if (interaction.kind === "propose_responsibility_bar") {
@@ -105,13 +122,8 @@ export function TaskChatInteractionCard({
         onClick={() => onReviewRequest?.(interaction.id)}
         className="group flex w-full items-center gap-2 rounded-sm px-1 py-1.5 text-left text-sm text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
       >
-        <CircleHelp aria-hidden className="h-3.5 w-3.5 shrink-0" />
-        <span className="min-w-0 flex-1">
-          <span className="block text-xs">
-            {translateInstant("taskChat.interaction.unansweredQuestion")}
-          </span>
-          <span className="block truncate">{markdownToPlainText(prompt)}</span>
-        </span>
+        <CircleHelp aria-hidden className="tc-question-icon h-3.5 w-3.5 shrink-0" />
+        <span className="min-w-0 flex-1"><span className="block text-xs">{translateInstant("taskChat.interaction.unansweredQuestion")}</span><span className="block truncate">{markdownToPlainText(prompt)}</span></span>
         <ChevronRight aria-hidden className="h-3 w-3 shrink-0" />
       </button>
     );
@@ -126,29 +138,34 @@ export function TaskChatInteractionCard({
         <IssueThreadInteractionCard interaction={interaction} {...cardProps} />
       );
     }
+    const paragraphs = action.previewMarkdown
+      .split(/\n\s*\n/)
+      .map((part) => part.trim())
+      .filter(Boolean);
+    const firstParagraph = paragraphs[0] || action.toolDisplayName;
+    const bodyExcerpt =
+      paragraphs.length > 1
+        ? markdownToPlainText(
+            paragraphs
+              .slice(1)
+              .filter((part) => !/^\*\*[^*\n]+:\*\*$/.test(part))
+              .join(" "),
+          )
+            .replace(/\s+/g, " ")
+            .trim()
+        : "";
     return (
       <div id={anchorId} data-interaction-id={interaction.id} data-testid="task-chat-tool-review" className="w-full space-y-2">
         {interaction.status === "pending" ? (
           <div className="flex flex-wrap items-center gap-2 text-sm">
-            <AppLogo
-              name={action.appDisplayName || action.toolDisplayName}
-              size={36}
-            />
+            <AppLogo name={action.appDisplayName || action.toolDisplayName} size={36} />
             <div className="min-w-0 flex-1">
-              <MarkdownBody>
-                {action.previewMarkdown.split(/\n\s*\n/)[0] ||
-                  action.toolDisplayName}
-              </MarkdownBody>
+              <MarkdownBody>{firstParagraph}</MarkdownBody>
+              {bodyExcerpt ? (
+                <p className="mt-0.5 truncate text-xs text-muted-foreground">{bodyExcerpt}</p>
+              ) : null}
             </div>
-            <Button
-              className="ml-auto"
-              size="sm"
-              variant="outline"
-              disabled={!onReviewRequest}
-              onClick={() => onReviewRequest?.(interaction.id)}
-            >
-              {translateInstant("Review request")}
-            </Button>
+            <Button className="ml-auto" size="sm" variant="outline" disabled={!onReviewRequest} onClick={() => onReviewRequest?.(interaction.id)}>{translateInstant("Review request")}</Button>
           </div>
         ) : (
           <IssueThreadInteractionCard
@@ -194,13 +211,9 @@ export function TaskChatInteractionCard({
         <button type="button" id={anchorId} data-interaction-id={interaction.id} data-testid="task-chat-pending-request"
           aria-label={`Open request: ${label}`} disabled={!onReviewRequest}
           onClick={() => onReviewRequest?.(interaction.id)}
-          className="group flex w-full items-center gap-2 rounded-sm px-1 py-1.5 text-left text-sm text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-        >
-          <CircleHelp aria-hidden className="h-3.5 w-3.5 shrink-0" />
-          <span className="min-w-0 flex-1">
-            <span className="block text-xs">{label}</span>
-            <span className="block truncate">{previewText}</span>
-          </span>
+          className="group flex w-full items-center gap-2 rounded-sm px-1 py-1.5 text-left text-sm text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+          <CircleHelp aria-hidden className="tc-question-icon h-3.5 w-3.5 shrink-0" />
+          <span className="min-w-0 flex-1"><span className="block text-xs">{label}</span><span className="block truncate">{previewText}</span></span>
           <ChevronRight aria-hidden className="h-3 w-3 shrink-0" />
         </button>
       </div>

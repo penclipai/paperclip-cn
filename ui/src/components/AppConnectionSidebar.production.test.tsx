@@ -5,7 +5,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import i18n from "@/i18n";
-import { AppDetailSidebar } from "./AppConnectionSidebar.production";
+import { AppDetailSidebar } from "./AppConnectionSidebar";
 
 const api = vi.hoisted(() => ({
   listApplications: vi.fn(),
@@ -19,7 +19,7 @@ vi.mock("@/context/CompanyContext", () => ({ useCompany: () => ({ selectedCompan
 vi.mock("@/context/SidebarContext", () => ({ useSidebar: () => ({ isMobile: false, setSidebarOpen: vi.fn() }) }));
 vi.mock("@/lib/router", () => ({ Link: ({ to, children, ...props }: { to: string; children: ReactNode }) => <a href={to} {...props}>{children}</a> }));
 vi.mock("@/pages/apps/AppLogo", () => ({ AppLogo: ({ name }: { name: string }) => <span data-app-name={name} /> }));
-vi.mock("./SidebarNavItem.production", () => ({ SidebarNavItem: ({ to, label }: { to: string; label: string }) => <a data-nav-label={label} href={to}>{label}</a> }));
+vi.mock("./SidebarNavItem", () => ({ SidebarNavItem: ({ to, label }: { to: string; label: string }) => <a data-nav-label={label} href={to}>{label}</a> }));
 
 let container: HTMLDivElement;
 let root: Root;

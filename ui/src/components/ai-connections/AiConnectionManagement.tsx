@@ -15,7 +15,9 @@ export function AiConnectionLegacyNotice({
       <h3 className="text-sm font-semibold">
         {translateInstant("Existing authentication — not managed by Connections")}</h3>
       <p className="text-sm text-muted-foreground">
-        {translateInstant("This agent keeps its current authentication until you choose and test a managed connection. Confirm the account and who may use it before adopting.")}</p>
+        This agent keeps its current authentication until you choose a managed
+        connection and save.
+      </p>
       {!readOnly && (
         <Button variant="outline" className="self-start" onClick={onAdopt}>
           {translateInstant("Choose a managed connection")}</Button>

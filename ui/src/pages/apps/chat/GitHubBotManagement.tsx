@@ -196,47 +196,40 @@ export function GitHubRepositoryAccess({
         className="max-h-96 overflow-y-auto overscroll-contain border-y border-border"
       >
         <div className="divide-y divide-border">
-          {rows.map((resource) => (
-            <div key={resource.id} className="px-1 py-1">
-              <GitHubToggle
-                label={resource.label ?? resource.providerResourceId}
-                checked={resource.enabled}
-                disabled={
-                  pending ||
-                  (resource.availability !== "available" && !resource.enabled)
-                }
-                description={
-                  resource.availability === "available"
-                    ? undefined
-                    : "Unavailable on GitHub. Update the App’s installation access, then refresh."
-                }
-                onChange={(enabled) => onChange(resource.id, enabled)}
-              />
-              <details className="text-sm">
-                <summary className="cursor-pointer text-muted-foreground">
-                  Task defaults
-                </summary>
-                <div className="pt-3">
-                  <ChatExecutionDefaults
-                    companyId={companyId}
-                    value={resource.executionDefaults}
-                    resource
-                    onSave={async (executionDefaults) => {
-                      await chatEndpointsApi.updateResources(endpointId, [
-                        { id: resource.id, executionDefaults },
-                      ]);
-                      await client.invalidateQueries({
-                        queryKey: ["github-bot-repositories", endpointId],
-                      });
-                      await client.invalidateQueries({
-                        queryKey: ["github-bot-repository-pages", endpointId],
-                      });
-                    }}
-                  />
-                </div>
-              </details>
-            </div>
-          ))}
+        {rows.map((resource) => (
+          <div key={resource.id} className="px-1 py-1">
+            <GitHubToggle
+              label={resource.label ?? resource.providerResourceId}
+              checked={resource.enabled}
+              disabled={
+                pending ||
+                (resource.availability !== "available" && !resource.enabled)
+              }
+              description={
+                resource.availability === "available"
+                  ? undefined
+                  : "Unavailable on GitHub. Update the App’s installation access, then refresh."
+              }
+              onChange={(enabled) => onChange(resource.id, enabled)}
+            />
+            <details className="text-sm">
+              <summary className="cursor-pointer text-muted-foreground">Task defaults</summary>
+              <div className="pt-3">
+                <ChatExecutionDefaults
+                  companyId={companyId}
+                  value={resource.executionDefaults}
+                  resource
+                  allowWorkspace={false}
+                  onSave={async (executionDefaults) => {
+                    await chatEndpointsApi.updateResources(endpointId, [{ id: resource.id, executionDefaults }]);
+                    await client.invalidateQueries({ queryKey: ["github-bot-repositories", endpointId] });
+                    await client.invalidateQueries({ queryKey: ["github-bot-repository-pages", endpointId] });
+                  }}
+                />
+              </div>
+            </details>
+          </div>
+        ))}
         </div>
         {list.isPending || listView.kind === "reconnecting" ? (
           <p role="status" className="py-4 text-sm text-muted-foreground">

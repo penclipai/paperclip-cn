@@ -3,7 +3,7 @@ import { useTranslation } from "react-i18next";
 import { ArrowUpDown, Check, Layers, ListFilter } from "lucide-react";
 import {
   ATTENTION_GROUP_BY_OPTIONS,
-  ATTENTION_SORT_OPTIONS,
+  getAttentionSortOptions,
   buildAttentionFilterOptions,
   countActiveAttentionFilters,
   defaultAttentionFilterState,
@@ -31,6 +31,9 @@ interface DecisionsToolbarProps {
   onGroupByChange: (next: AttentionGroupBy) => void;
   sortOrder: AttentionSortOrder;
   onSortOrderChange: (next: AttentionSortOrder) => void;
+  prioritizationActive?: boolean;
+  onResetPrioritization?: () => void;
+  resettingPrioritization?: boolean;
 }
 
 /**
@@ -51,9 +54,13 @@ export function DecisionsToolbar({
   onGroupByChange,
   sortOrder,
   onSortOrderChange,
+  prioritizationActive = false,
+  onResetPrioritization,
+  resettingPrioritization = false,
 }: DecisionsToolbarProps) {
   const { t } = useTranslation();
   const activeFilterCount = countActiveAttentionFilters(filters);
+  const sortOptions = getAttentionSortOptions(prioritizationActive);
   return (
     <div data-canonical-toolbar="decisions" role="toolbar" aria-label="Decisions controls" className="flex flex-wrap items-center gap-2">
       {visibleCount > 0 && <span className="text-sm text-muted-foreground">{t("whatNeedsMe.decisionCount", { count: visibleCount })}</span>}
@@ -125,9 +132,9 @@ export function DecisionsToolbar({
             <ArrowUpDown className="h-3.5 w-3.5" />
           </Button>
         </PopoverTrigger>
-        <PopoverContent align="end" className="w-44 p-2">
+        <PopoverContent align="end" className="w-48 p-2">
           <div className="space-y-0.5">
-            {ATTENTION_SORT_OPTIONS.map(([value]) => (
+            {sortOptions.map(([value, label]) => (
               <button
                 key={value}
                 type="button"
@@ -142,6 +149,18 @@ export function DecisionsToolbar({
               </button>
             ))}
           </div>
+          {prioritizationActive && onResetPrioritization ? (
+            <div className="mt-2 border-t border-border pt-2">
+              <button
+                type="button"
+                disabled={resettingPrioritization}
+                className="flex w-full items-center rounded-sm px-2 py-1.5 text-left text-xs text-muted-foreground hover:bg-accent/50 hover:text-foreground disabled:opacity-50"
+                onClick={onResetPrioritization}
+              >
+                {resettingPrioritization ? "Resetting priorities…" : "Reset learned priorities"}
+              </button>
+            </div>
+          ) : null}
         </PopoverContent>
       </Popover>
       <span data-toolbar-count className="w-full text-xs text-muted-foreground" aria-live="polite">{visibleCount} {visibleCount === 1 ? "decision" : "decisions"}</span>

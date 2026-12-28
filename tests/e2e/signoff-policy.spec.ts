@@ -332,8 +332,6 @@ async function retryAgentPatchWithCurrentLockOnConflict(
 }
 
 /**
- * PATCH an issue as an agent, using a freshly invoked heartbeat run.
- *
  * Invoking a heartbeat starts a background run that races this PATCH for the
  * issue's run-lock: the background run may check the issue out (flipping it to
  * `in_progress` under its own run id) a moment before — or after — this PATCH
@@ -361,7 +359,13 @@ async function agentPatch(
     maxBackoffMs = 500,
   }: { maxAttempts?: number; backoffMs?: number; maxBackoffMs?: number } = {},
 ) {
-  const runId = await invokeHeartbeat(board, agent.agentId, issueId);
+  const lock = await getIssueRunLockState(board, issueId);
+  const assignedRun = lock.assigneeAgentId === agent.agentId
+    ? await fetchVerifiedRun(board, lock.checkoutRunId ?? lock.executionRunId, agent.agentId, issueId)
+    : null;
+  const runId = assignedRun && ["queued", "running", "succeeded"].includes(assignedRun.status)
+    ? assignedRun.id
+    : await invokeHeartbeat(board, agent.agentId, issueId);
   // The fixture process only prints "done". Let its startup and cleanup settle
   // before a simulated decision reassigns the issue and cancels that process.
   await waitForFixtureRun(board, agent.agentId, issueId, runId);
@@ -628,6 +632,12 @@ test.describe("Signoff execution policy", () => {
     expect(issue.executionPolicy.stages[0].type).toBe("review");
     expect(issue.executionPolicy.stages[1].type).toBe("approval");
 
+    await page.route("**/api/workspace-preferences/me", route => route.fulfill({ json: {
+      userId: "local-board", coordinatorWorkspaceEnabled: false, updatedAt: null,
+    } }));
+    await page.goto(`/${ctx.companyPrefix}/issues/${issue.identifier}`);
+    await expect(page.getByRole("heading", { name: issue.title, exact: true })).toBeVisible();
+
     // Step 1: Executor marks done → should route to reviewer
     const step1Res = await agentCheckoutAndPatch(
       ctx.boardRequest, ctx.executor, issueId, ["in_progress"],
@@ -646,11 +656,7 @@ test.describe("Signoff execution policy", () => {
       agentId: ctx.executor.agentId,
     });
 
-    // Step 2: Navigate to issue in UI and verify the routed in-review state is visible
-    await page.route("**/api/workspace-preferences/me", route => route.fulfill({ json: {
-      userId: "local-board", coordinatorWorkspaceEnabled: false, updatedAt: null,
-    } }));
-    await page.goto(`/${ctx.companyPrefix}/issues/${issue.identifier}`);
+    // Step 2: Verify the routed in-review state is visible
     await expect(page.getByText(localized.reviewPending)).toBeVisible({ timeout: 10_000 });
 
     // Step 3: Reviewer approves → should route to approver
@@ -668,7 +674,6 @@ test.describe("Signoff execution policy", () => {
     expect(step3Issue.executionState.completedStageIds).toHaveLength(1);
 
     // Step 4: Verify the issue still shows the in-review state after advancing to approval
-    await page.reload();
     await expect(page.getByText(localized.approvalPending)).toBeVisible({ timeout: 10_000 });
 
     // Step 5: Approver approves → should complete

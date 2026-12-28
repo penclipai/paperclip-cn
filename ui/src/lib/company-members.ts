@@ -1,8 +1,9 @@
 import type { CompanyMember, CompanyUserDirectoryEntry } from "@/api/access";
 import type { InlineEntityOption } from "@/components/InlineEntitySelector";
 import type { MentionOption } from "@/components/MarkdownEditor";
-import type { Agent, Issue, Project } from "@penclipai/shared";
 import { translateInstant } from "@/i18n";
+import { taskStatusIconProps, type TaskStatusPresentationInput } from "./task-status-presentation";
+import type { Agent, Issue, Project } from "@penclipai/shared";
 
 export interface CompanyUserProfile {
   label: string;
@@ -13,16 +14,18 @@ type CompanyUserRecord = Pick<CompanyMember, "principalId" | "status" | "user">
   | CompanyUserDirectoryEntry;
 
 function fallbackUserLabel(userId: string): string {
-  if (userId === "local-board") return translateInstant("Board");
+  if (userId === "local-board") return translateInstant("Local user");
   return userId.slice(0, 5);
 }
 
 function baseMemberLabel(member: Pick<CompanyUserRecord, "principalId" | "user">): string {
   const name = member.user?.name?.trim();
-  if (member.principalId === "local-board" && (!name || name === "Board")) {
-    return translateInstant("Board");
+  if (name) {
+    if (name === "Board" && member.principalId === "local-board") {
+      return translateInstant("Board");
+    }
+    return name;
   }
-  if (name) return name;
   const email = member.user?.email?.trim();
   if (email) return email;
   return fallbackUserLabel(member.principalId);
@@ -85,6 +88,7 @@ export function buildCompanyUserMentionOptions(
     name: baseMemberLabel(member),
     kind: "user",
     userId: member.principalId,
+    userImage: member.user?.image ?? undefined,
   }));
 }
 
@@ -98,8 +102,11 @@ export function isAgentTaskTarget(
   );
 }
 
+type MentionIssue = Pick<Issue, "id" | "identifier" | "title">
+  & Partial<Pick<Issue, "assigneeAgentId" | "assigneeUserId"> & TaskStatusPresentationInput>;
+
 export function buildIssueMentionOptions(
-  issues?: Array<Pick<Issue, "id" | "identifier" | "title">> | null | undefined,
+  issues?: MentionIssue[] | null | undefined,
 ): MentionOption[] {
   const options: MentionOption[] = [];
   for (const issue of issues ?? []) {
@@ -114,6 +121,9 @@ export function buildIssueMentionOptions(
       kind: "issue",
       issueId: issue.id,
       issueIdentifier: identifier,
+      issueAssigneeKey: issue.assigneeAgentId ? `agent:${issue.assigneeAgentId}`
+        : issue.assigneeUserId ? `user:${issue.assigneeUserId}` : undefined,
+      issueStatus: issue.status ? taskStatusIconProps({ ...issue, status: issue.status }) : undefined,
     });
   }
   return options;
@@ -123,7 +133,7 @@ export function buildMarkdownMentionOptions(args: {
   agents?: Array<Pick<Agent, "id" | "name" | "status" | "icon"> & Partial<Pick<Agent, "orgChainHealth" | "appearance">>> | null | undefined;
   projects?: Array<Pick<Project, "id" | "name" | "color">> | null | undefined;
   members?: CompanyUserRecord[] | null | undefined;
-  issues?: Array<Pick<Issue, "id" | "identifier" | "title">> | null | undefined;
+  issues?: MentionIssue[] | null | undefined;
 }): MentionOption[] {
   const options: MentionOption[] = [
     ...buildCompanyUserMentionOptions(args.members),

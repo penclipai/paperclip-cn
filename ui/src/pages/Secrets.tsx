@@ -1,5 +1,7 @@
 import { translateInstant } from "@/i18n";
 import { useTranslation } from "react-i18next";
+import { ToolbarSearch } from "@/components/ToolbarSearch";
+import { uiRefresh, uiStyle } from "@/lib/ui-refresh";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -58,9 +60,10 @@ import type {
   UserSecretCoverageSummary,
   UserSecretDefinition,
 } from "@penclipai/shared";
-import { hidesCompanySection } from "@penclipai/shared";
+import { hidesCompanySection, secretRuntimeBindingPath } from "@penclipai/shared";
 import { useCompany } from "../context/CompanyContext";
 import { useHiddenSettings } from "../hooks/useHiddenSettings";
+import { usePageContentReady } from "../hooks/usePageContentReady";
 import { useBreadcrumbs } from "../context/BreadcrumbContext";
 import { useToastActions } from "../context/ToastContext";
 import {
@@ -69,6 +72,7 @@ import {
   type CreateSecretProviderConfigInput,
   type SecretProviderHealthResponse,
   type UpdateSecretProviderConfigInput,
+  type UserSecretDefinitionWithCoverage,
 } from "../api/secrets";
 import { ApiError } from "../api/client";
 import { accessApi, type CompanyUserDirectoryEntry } from "../api/access";
@@ -82,6 +86,11 @@ import {
   deliveryModeLabel,
 } from "../lib/secret-delivery";
 import { queryKeys } from "../lib/queryKeys";
+import {
+  companySecretsQueryOptions,
+  SECRETS_READ_QUERY_OPTIONS,
+  userSecretDefinitionsWithCoverageQueryOptions,
+} from "../lib/secrets-queries";
 import { EmptyState } from "../components/EmptyState";
 import { QueryErrorState, useQueryView } from "@/components/QueryView";
 import { Button } from "@/components/ui/button";
@@ -195,7 +204,7 @@ function formatSecretPathCounts(secretCount: number, folderCount: number): strin
 
 type UnifiedSecretRow =
   | { id: string; kind: "company"; secret: CompanySecret }
-  | { id: string; kind: "user"; definition: UserSecretDefinition };
+  | { id: string; kind: "user"; definition: UserSecretDefinitionWithCoverage };
 
 type ProviderVaultForm = {
   provider: SecretProvider;
@@ -231,7 +240,7 @@ type SafeProviderErrorDetails = {
 
 const EMPTY_SECRETS: CompanySecret[] = [];
 const EMPTY_AGENTS: Agent[] = [];
-const EMPTY_USER_SECRET_DEFINITIONS: UserSecretDefinition[] = [];
+const EMPTY_USER_SECRET_DEFINITIONS: UserSecretDefinitionWithCoverage[] = [];
 const EMPTY_MY_USER_SECRETS: MyUserSecretEntry[] = [];
 const EMPTY_SECRET_PROVIDERS: SecretProviderDescriptor[] = [];
 const EMPTY_PROVIDER_CONFIGS: CompanySecretProviderConfig[] = [];
@@ -342,9 +351,9 @@ function formatRelative(value: Date | string | null | undefined): string {
 function statusTextTone(status: SecretStatus) {
   switch (status) {
     case "active":
-      return "text-emerald-700 dark:text-emerald-300";
+      return uiStyle("text-emerald-700 dark:text-emerald-300", "text-success");
     case "disabled":
-      return "text-amber-700 dark:text-amber-300";
+      return uiStyle("text-amber-700 dark:text-amber-300", "text-warning");
     case "archived":
       return "text-muted-foreground";
     case "deleted":
@@ -408,9 +417,9 @@ function statusLabel(status: SecretStatus) {
 function statusDotTone(status: SecretStatus) {
   switch (status) {
     case "active":
-      return "bg-emerald-500";
+      return uiStyle("bg-emerald-500", "bg-success");
     case "disabled":
-      return "bg-amber-500";
+      return uiStyle("bg-amber-500", "bg-warning");
     case "archived":
       return "bg-muted-foreground";
     case "deleted":
@@ -854,21 +863,9 @@ export function Secrets() {
     setBreadcrumbs([{ label: translateInstant("Secrets") }]);
   }, [setBreadcrumbs]);
 
-  const secretsQuery = useQuery({
-    queryKey: selectedCompanyId
-      ? queryKeys.secrets.list(selectedCompanyId)
-      : ["secrets", "__disabled__"],
-    queryFn: () => secretsApi.list(selectedCompanyId!),
-    enabled: Boolean(selectedCompanyId),
-  });
+  const secretsQuery = useQuery(companySecretsQueryOptions(selectedCompanyId));
 
-  const userDefinitionsQuery = useQuery({
-    queryKey: selectedCompanyId
-      ? queryKeys.secrets.userDefinitions(selectedCompanyId)
-      : ["user-secret-definitions", "__disabled__"],
-    queryFn: () => secretsApi.listUserSecretDefinitions(selectedCompanyId!),
-    enabled: Boolean(selectedCompanyId),
-  });
+  const userDefinitionsQuery = useQuery(userSecretDefinitionsWithCoverageQueryOptions(selectedCompanyId));
 
   const myUserSecretsQuery = useQuery({
     queryKey: selectedCompanyId
@@ -876,6 +873,7 @@ export function Secrets() {
       : ["my-user-secrets", "__disabled__"],
     queryFn: () => secretsApi.listMyUserSecrets(selectedCompanyId!),
     enabled: Boolean(selectedCompanyId),
+    ...SECRETS_READ_QUERY_OPTIONS,
   });
 
   const providersQuery = useQuery({
@@ -884,6 +882,7 @@ export function Secrets() {
       : ["secret-providers", "__disabled__"],
     queryFn: () => secretsApi.providers(selectedCompanyId!),
     enabled: Boolean(selectedCompanyId),
+    ...SECRETS_READ_QUERY_OPTIONS,
     staleTime: 5 * 60_000,
   });
 
@@ -893,6 +892,7 @@ export function Secrets() {
       : ["secret-provider-health", "__disabled__"],
     queryFn: () => secretsApi.providerHealth(selectedCompanyId!),
     enabled: Boolean(selectedCompanyId),
+    ...SECRETS_READ_QUERY_OPTIONS,
     refetchInterval: 60_000,
   });
 
@@ -902,6 +902,7 @@ export function Secrets() {
       : ["secret-provider-configs", "__disabled__"],
     queryFn: () => secretsApi.providerConfigs(selectedCompanyId!),
     enabled: Boolean(selectedCompanyId),
+    ...SECRETS_READ_QUERY_OPTIONS,
   });
 
   const proposalsQuery = useQuery({
@@ -910,6 +911,7 @@ export function Secrets() {
       : ["secret-proposals", "__disabled__"],
     queryFn: () => secretsApi.listProposals(selectedCompanyId!, "pending"),
     enabled: Boolean(selectedCompanyId) && !hideProposalsTab,
+    ...SECRETS_READ_QUERY_OPTIONS,
   });
 
   // One agents read answers "who uses this?" for every row and for the
@@ -918,7 +920,7 @@ export function Secrets() {
     queryKey: selectedCompanyId ? queryKeys.agents.list(selectedCompanyId) : ["agents", "__disabled__"],
     queryFn: () => agentsApi.list(selectedCompanyId!),
     enabled: Boolean(selectedCompanyId),
-    staleTime: 30_000,
+    ...SECRETS_READ_QUERY_OPTIONS,
   });
   const agentUsage = useMemo(() => buildSecretAgentUsage(agentsQuery.data ?? EMPTY_AGENTS), [agentsQuery.data]);
 
@@ -930,6 +932,7 @@ export function Secrets() {
     userDefinitionsQuery.isPending ||
     secretsView.kind === "reconnecting" ||
     userDefinitionsView.kind === "reconnecting";
+  usePageContentReady(!selectedCompanyId || !secretsListLoading);
 
   const secrets = secretsQuery.data ?? EMPTY_SECRETS;
   const userDefinitions = userDefinitionsQuery.data ?? EMPTY_USER_SECRET_DEFINITIONS;
@@ -1226,6 +1229,11 @@ export function Secrets() {
     queryFn: () => secretsApi.usage(selectedSecret!.id),
     enabled: Boolean(selectedSecret),
   });
+  const deleteUsageQuery = useQuery({
+    queryKey: deleteConfirm ? queryKeys.secrets.usage(deleteConfirm.id) : ["secrets", "usage", "__disabled__"],
+    queryFn: () => secretsApi.usage(deleteConfirm!.id),
+    enabled: Boolean(deleteConfirm),
+  });
   const eventsQuery = useQuery({
     queryKey: selectedSecret
       ? queryKeys.secrets.accessEvents(selectedSecret.id)
@@ -1500,6 +1508,17 @@ export function Secrets() {
       setDeleteConfirm(null);
       if (selectedSecretId === id) setDetailSelection(null);
       invalidateAll([id]);
+      if (selectedCompanyId) {
+        void queryClient.invalidateQueries({ queryKey: queryKeys.agents.list(selectedCompanyId) });
+        void queryClient.invalidateQueries({ queryKey: queryKeys.projects.all(selectedCompanyId) });
+        void queryClient.invalidateQueries({ queryKey: ["routines", selectedCompanyId] });
+        void queryClient.invalidateQueries({ queryKey: queryKeys.environments.list(selectedCompanyId) });
+      }
+      for (const { target } of deleteUsageQuery.data?.bindings ?? []) {
+        if (target.type === "agent") void queryClient.invalidateQueries({ queryKey: queryKeys.agents.detail(target.id) });
+        if (target.type === "project") void queryClient.invalidateQueries({ queryKey: queryKeys.projects.detail(target.id) });
+        if (target.type === "routine") void queryClient.invalidateQueries({ queryKey: queryKeys.routines.detail(target.id) });
+      }
     },
     onError: (error) => {
       pushToast({
@@ -2209,7 +2228,7 @@ export function Secrets() {
         perUser={row.kind === "user"}
         coverage={
           row.kind === "user" ? (
-            <CoverageInline companyId={selectedCompanyId!} definitionId={row.definition.id} compact />
+            <CoverageInline companyId={selectedCompanyId!} definitionId={row.definition.id} coverage={row.definition.coverage} compact />
           ) : undefined
         }
       />
@@ -2385,7 +2404,7 @@ export function Secrets() {
                         {pendingProposalCount > 0 ? (
                           <Badge
                             variant="outline"
-                            className="h-4 min-w-4 justify-center rounded-full border-amber-500/40 bg-amber-500/10 px-1 text-(length:--text-nano) font-medium text-amber-700 dark:text-amber-300"
+                            className={`h-4 min-w-4 justify-center rounded-full ${uiStyle("border-amber-500/40 bg-amber-500/10 px-1 text-(length:--text-nano) font-medium text-amber-700 dark:text-amber-300", "border-warning/30 bg-warning-surface px-1 text-(length:--text-nano) font-medium text-warning")}`}
                           >
                             {pendingProposalCount}
                           </Badge>
@@ -2402,17 +2421,21 @@ export function Secrets() {
 
         <TabsContent value="secrets" className="flex flex-col gap-3">
           <div data-canonical-toolbar="secrets" role="toolbar" aria-label={translateInstant("secrets.controlsAria", { defaultValue: "Secrets controls" })} className="flex flex-wrap items-center gap-2">
-            <div className="relative w-48 sm:w-64 md:w-80">
-              <Search className="pointer-events-none absolute left-2 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
-              <Input
-                value={search}
-                onChange={(event) => setSearch(event.target.value)}
-                placeholder={translateInstant("secrets.searchAllPlaceholder", { defaultValue: "Search all secrets" })}
-                className="pl-7 text-xs sm:text-sm"
-                aria-label={translateInstant("secrets.searchAria")}
-                data-page-search-target="true"
-              />
-            </div>
+            {uiRefresh ? (
+              <ToolbarSearch query={search} onQueryChange={setSearch} label="Search secrets" placeholder="Search all secrets" pageSearchTarget />
+            ) : (
+              <div className="relative w-full sm:w-64 md:w-80">
+                <Search className="pointer-events-none absolute left-2 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
+                <Input
+                  value={search}
+                  onChange={(event) => setSearch(event.target.value)}
+                  placeholder="Search all secrets"
+                  className="pl-7 text-xs sm:text-sm"
+                  aria-label="Search secrets"
+                  data-page-search-target="true"
+                />
+              </div>
+            )}
             <SecretsFiltersPopover
               statusFilter={statusFilter}
               providerFilter={providerFilter}
@@ -2580,8 +2603,8 @@ export function Secrets() {
                         )}
                         aria-hidden
                       />
-                      <span className="shrink-0 text-sm font-medium">{translateInstant("secrets.managedByPaperclip", { defaultValue: "Managed by Paperclip" })}</span>
-                      <span className="shrink-0 text-sm tabular-nums text-muted-foreground">{managedCount}</span>
+                      <span className="shrink-0 text-sm font-medium">Managed by Paperclip</span>
+                      <span className="count-badge shrink-0 text-sm tabular-nums text-muted-foreground">{managedCount}</span>
                       <span className="hidden min-w-0 truncate text-sm text-muted-foreground @min-[40rem]:inline">
                         {translateInstant("secrets.managedByPaperclipDescription", { defaultValue: "· Saved by your connections and sign-ins, and kept up to date for you" })}
                       </span>
@@ -2918,6 +2941,7 @@ export function Secrets() {
                   <UserSecretCoverageTab
                     companyId={selectedCompanyId}
                     definitionId={selectedDefinition.id}
+                    coverage={selectedDefinition.coverage}
                   />
                 </DetailSection>
                 <DetailSection title={translateInstant("secrets.details")}>
@@ -3199,7 +3223,7 @@ export function Secrets() {
                 <label className="text-sm font-medium" htmlFor="new-secret-vault">{translateInstant("secrets.storedIn", { defaultValue: "Stored in" })}</label>
                 <select
                   id="new-secret-vault"
-                  className="h-9 w-full rounded-md border border-border bg-background px-2 text-sm outline-none aria-invalid:border-destructive"
+                  className={`h-9 w-full rounded-md border ${uiStyle("border-border bg-background px-2 text-sm outline-none aria-invalid:border-destructive", "field-outline bg-background px-2 text-sm")}`}
                   value={createVaultValue}
                   aria-invalid={Boolean(createProviderBlockReason)}
                   aria-describedby={createProviderBlockReason ? "new-secret-vault-hint" : undefined}
@@ -3603,7 +3627,7 @@ export function Secrets() {
             <label className="text-sm font-medium" htmlFor="rotate-secret-vault">{translateInstant("secrets.storedIn", { defaultValue: "Stored in" })}</label>
             <select
               id="rotate-secret-vault"
-              className="h-9 w-full rounded-md border border-border bg-background px-2 text-sm outline-none"
+              className={`h-9 w-full rounded-md border ${uiStyle("border-border bg-background px-2 text-sm outline-none", "field-outline bg-background px-2 text-sm")}`}
               value={rotateProviderConfigId}
               onChange={(event) => setRotateProviderConfigId(event.target.value)}
             >
@@ -3693,15 +3717,22 @@ export function Secrets() {
           <DialogHeader>
             <DialogTitle>{translateInstant("secrets.deleteSecret")}</DialogTitle>
             <DialogDescription>
-              {translateInstant("secrets.deleteSecretDescriptionPrefix")}{" "}<strong>{deleteConfirm?.name}</strong>. {translateInstant("secrets.deleteSecretBodySuffix", { defaultValue: "Agents and projects that use it will fail until you give them another secret." })}
+              Permanently delete <strong>{deleteConfirm?.name}</strong>? New runs start without the deleted credential.
             </DialogDescription>
           </DialogHeader>
+          {deleteUsageQuery.data && <SecretDeleteUsage bindings={deleteUsageQuery.data.bindings} />}
+          {deleteUsageQuery.error ? (
+            <QueryErrorState error={deleteUsageQuery.error} action="check where this secret is used"
+              onRetry={() => void deleteUsageQuery.refetch()} retrying={deleteUsageQuery.isFetching} />
+          ) : deleteUsageQuery.isFetching || deleteUsageQuery.isPending ? (
+            <p role="status" className="text-sm text-muted-foreground">Checking where this secret is used…</p>
+          ) : null}
           <DialogFooter>
             <Button variant="ghost" className="sm:mr-auto" onClick={() => setDeleteConfirm(null)}>{translateInstant("common.cancel")}</Button>
             <Button
               variant="destructive"
               onClick={() => deleteConfirm && deleteMutation.mutate(deleteConfirm.id)}
-              disabled={deleteMutation.isPending}
+              disabled={deleteMutation.isPending || deleteUsageQuery.fetchStatus !== "idle" || !deleteUsageQuery.isSuccess}
             >
               {deleteMutation.isPending ? <Loader2 className="h-3.5 w-3.5 animate-spin mr-1" /> : null}
               {translateInstant("secrets.deleteSecret")}
@@ -3881,11 +3912,11 @@ function SecretsFiltersPopover({
 function providerConfigStatusTone(status: SecretProviderConfigStatus) {
   switch (status) {
     case "ready":
-      return "border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300";
+      return uiStyle("border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300", "border-success/30 bg-success-surface text-success");
     case "warning":
-      return "border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-300";
+      return uiStyle("border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-300", "border-warning/30 bg-warning-surface text-warning");
     case "coming_soon":
-      return "border-sky-500/30 bg-sky-500/10 text-sky-700 dark:text-sky-300";
+      return uiStyle("border-sky-500/30 bg-sky-500/10 text-sky-700 dark:text-sky-300", "border-info/30 bg-info-surface text-info");
     case "disabled":
       return "border-muted bg-muted text-muted-foreground";
     default:
@@ -3921,7 +3952,7 @@ function ProviderVaultInlineWarning({ config }: { config: CompanySecretProviderC
   }
   const warning = config.status === "warning" || config.healthStatus === "warning";
   return (
-    <p className={cn("mt-1 flex items-center gap-1 text-(length:--text-micro)", warning ? "text-amber-600 dark:text-amber-400" : "text-destructive")}>
+    <p className={cn("mt-1 flex items-center gap-1 text-(length:--text-micro)", warning ? uiStyle("text-amber-600 dark:text-amber-400", "text-warning") : "text-destructive")}>
       {warning ? <AlertTriangle className="h-3 w-3" /> : <AlertCircle className="h-3 w-3" />}
       {message}
     </p>
@@ -4342,7 +4373,7 @@ function AwsProviderVaultDiscoveryPanel({
       ) : null}
 
       {warnings.length > 0 ? (
-        <div className="space-y-1 rounded-md border border-amber-500/30 bg-amber-500/5 p-3 text-xs text-amber-700 dark:text-amber-300">
+        <div className={`space-y-1 rounded-md border ${uiStyle("border-amber-500/30 bg-amber-500/5 p-3 text-xs text-amber-700 dark:text-amber-300", "border-warning/30 bg-warning-surface p-3 text-xs text-warning")}`}>
           {warnings.map((warning) => (
             <div key={warning} className="flex gap-2">
               <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
@@ -4615,7 +4646,7 @@ function AwsProviderVaultDiscoveryCandidateRow({
         </Button>
       </div>
       {candidate.warnings.length > 0 ? (
-        <div className="mt-2 space-y-1 text-xs text-amber-700 dark:text-amber-300">
+        <div className={uiStyle("mt-2 space-y-1 text-xs text-amber-700 dark:text-amber-300", "mt-2 space-y-1 text-xs text-warning")}>
           {candidate.warnings.map((warning) => (
             <div key={warning} className="flex gap-2">
               <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
@@ -4657,24 +4688,27 @@ function TextField({
 function CoverageInline({
   companyId,
   definitionId,
+  coverage,
   compact = false,
 }: {
   companyId: string;
   definitionId: string;
+  coverage?: UserSecretCoverageSummary;
   compact?: boolean;
 }) {
   useTranslation();
   const coverageQuery = useQuery({
     queryKey: queryKeys.secrets.userDefinitionCoverage(companyId, definitionId),
     queryFn: () => secretsApi.userSecretDefinitionCoverage(companyId, definitionId),
-    staleTime: 30_000,
+    enabled: coverage === undefined,
+    ...SECRETS_READ_QUERY_OPTIONS,
   });
   const coverageView = useQueryView(coverageQuery);
-  const summary = coverageQuery.data;
-  if (coverageQuery.isPending || coverageView.kind === "reconnecting") {
+  const summary = coverage ?? coverageQuery.data;
+  if (!summary && (coverageQuery.isPending || coverageView.kind === "reconnecting")) {
     return compact ? null : <span className="text-muted-foreground">{translateInstant("tools.advanced.loading")}</span>;
   }
-  if (coverageView.kind === "error") return compact ? null : <span className="text-destructive">{translateInstant("secrets.coverageUnavailable")}</span>;
+  if (!summary && coverageView.kind === "error") return compact ? null : <span className="text-destructive">{translateInstant("secrets.coverageUnavailable")}</span>;
   if (compact) {
     if (!summary) return null;
     const total = summary.configuredCount + summary.missingCount + summary.inactiveCount;
@@ -4730,24 +4764,27 @@ function UserSecretDetailsTab({ definition }: { definition: UserSecretDefinition
 function UserSecretCoverageTab({
   companyId,
   definitionId,
+  coverage,
 }: {
   companyId: string;
   definitionId: string;
+  coverage?: UserSecretCoverageSummary;
 }) {
   useTranslation();
   const coverageQuery = useQuery({
     queryKey: queryKeys.secrets.userDefinitionCoverage(companyId, definitionId),
     queryFn: () => secretsApi.userSecretDefinitionCoverage(companyId, definitionId),
-    staleTime: 30_000,
+    enabled: coverage === undefined,
+    ...SECRETS_READ_QUERY_OPTIONS,
   });
   const coverageView = useQueryView(coverageQuery);
-  if (coverageQuery.isPending || coverageView.kind === "reconnecting") {
+  const summary = coverage ?? coverageQuery.data;
+  if (!summary && (coverageQuery.isPending || coverageView.kind === "reconnecting")) {
     return <p className="text-sm text-muted-foreground">{translateInstant("tools.advanced.loading")}</p>;
   }
-  if (coverageView.kind === "error" || !coverageQuery.data) {
-    return <p className="text-sm text-muted-foreground">{translateInstant("secrets.memberCountsUnavailable", { defaultValue: "Member counts are unavailable right now." })}</p>;
+  if (!summary || (coverage === undefined && coverageView.kind === "error")) {
+    return <p className="text-sm text-muted-foreground">Member counts are unavailable right now.</p>;
   }
-  const summary: UserSecretCoverageSummary = coverageQuery.data;
   const total = summary.configuredCount + summary.missingCount + summary.inactiveCount;
   return (
     <div className="flex flex-col gap-1 text-sm">
@@ -4798,7 +4835,7 @@ function AgentAccessSection({
   const agentsQuery = useQuery({
     queryKey: queryKeys.agents.list(companyId),
     queryFn: () => agentsApi.list(companyId),
-    staleTime: 30_000,
+    ...SECRETS_READ_QUERY_OPTIONS,
   });
   const agentsView = useQueryView(agentsQuery);
   const agents = useMemo(
@@ -5068,6 +5105,34 @@ function DetailRow({ label, children }: { label: string; children: React.ReactNo
     <div className="grid grid-cols-(--gtc-55) gap-3 py-1.5">
       <dt className="text-muted-foreground">{label}</dt>
       <dd className="min-w-0 text-foreground">{children}</dd>
+    </div>
+  );
+}
+
+function SecretDeleteUsage({ bindings }: { bindings: CompanySecretUsageBinding[] }) {
+  if (bindings.length === 0) return <p className="text-sm text-muted-foreground">This secret is not used by any settings.</p>;
+  const runtimeBindings = bindings.filter(({ target, configPath }) =>
+    secretRuntimeBindingPath(target.type, configPath));
+  const runtimeBindingIds = new Set(runtimeBindings.map((binding) => binding.id));
+  const otherBindings = bindings.filter((binding) => !runtimeBindingIds.has(binding.id));
+  return (
+    <div className="max-h-64 space-y-3 overflow-y-auto">
+      {runtimeBindings.length > 0 && (
+        <section>
+          <h3 className="text-sm font-medium">
+            {runtimeBindings.some(({ configPath }) => !configPath.startsWith("env."))
+              ? "Runtime settings that will be cleared"
+              : "Environment variables that will be removed"}
+          </h3>
+          <SecretUsageTab loading={false} bindings={runtimeBindings} />
+        </section>
+      )}
+      {otherBindings.length > 0 && (
+        <section>
+          <h3 className="text-sm font-medium">Other uses of this secret</h3>
+          <SecretUsageTab loading={false} bindings={otherBindings} />
+        </section>
+      )}
     </div>
   );
 }

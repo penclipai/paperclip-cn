@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { translateInstant } from "@/i18n";
-import { Check, Layers } from "lucide-react";
+import { Check, Grid3x3, Layers, LayoutGrid, List, type LucideIcon } from "lucide-react";
 import type { ArtifactGroupBy, ArtifactKindFilter } from "@/api/artifacts";
 import { TabFilters, type TabSize } from "@/components/TabBar";
 import { Button } from "@/components/ui/button";
@@ -34,6 +34,26 @@ export function ArtifactKindFilters({ kind, onKindChange, size = "compact" }: { 
   return <TabFilters items={ARTIFACT_KIND_FILTERS} value={kind} onValueChange={onKindChange} size={size} label={t("artifacts.filterAria", { defaultValue: "Filter artifacts by type" })} />;
 }
 
+export type ArtifactsLayout = "grid" | "compact" | "list";
+
+const LAYOUTS: { value: ArtifactsLayout; label: string; icon: LucideIcon }[] = [
+  { value: "grid", label: "Grid view", icon: LayoutGrid },
+  { value: "compact", label: "Compact grid view", icon: Grid3x3 },
+  { value: "list", label: "List view", icon: List },
+];
+
+export function ArtifactLayoutToggle({ layout, onLayoutChange }: { layout: ArtifactsLayout; onLayoutChange: (layout: ArtifactsLayout) => void }) {
+  return (
+    <div className="design-view-toggle" role="group" aria-label="Artifact layout" data-testid="artifact-layout-toggle">
+      {LAYOUTS.map(({ value, label, icon: Icon }) => (
+          <Button key={value} type="button" size="icon-sm" variant={layout === value ? "secondary" : "ghost"} className="design-toolbar-icon" onClick={() => onLayoutChange(value)} title={label} aria-label={label} aria-pressed={layout === value} data-testid={`artifact-layout-${value}`}>
+            <Icon aria-hidden />
+          </Button>
+      ))}
+    </div>
+  );
+}
+
 export interface ArtifactsToolbarProps {
   query: string;
   onQueryChange: (value: string) => void;
@@ -43,10 +63,11 @@ export interface ArtifactsToolbarProps {
   onKindChange: (value: ArtifactKindFilter) => void;
   /** Replaces the kind filter row (Artifacts V1 shows its own view tabs). */
   filters?: ReactNode;
+  viewControls?: ReactNode;
 }
 
 /** Shared shipped Artifacts controls. Canonical proposal: Components / Toolbars / Artifacts. */
-export function ArtifactsToolbar({ query: draftQuery, onQueryChange: setDraftQuery, groupBy, onGroupByChange: selectGroupBy, kind, onKindChange: selectKind, filters }: ArtifactsToolbarProps) {
+export function ArtifactsToolbar({ query: draftQuery, onQueryChange: setDraftQuery, groupBy, onGroupByChange: selectGroupBy, kind, onKindChange: selectKind, filters, viewControls }: ArtifactsToolbarProps) {
   const { t } = useTranslation();
   const grouping = groupBy !== "none";
   return (
@@ -60,7 +81,7 @@ export function ArtifactsToolbar({ query: draftQuery, onQueryChange: setDraftQue
           clearLabel={t("artifacts.clearSearch", { defaultValue: "Clear artifact search" })}
         />
 
-        <DropdownMenu>
+        {viewControls ?? <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <Button
               type="button"
@@ -91,7 +112,7 @@ export function ArtifactsToolbar({ query: draftQuery, onQueryChange: setDraftQue
               </DropdownMenuItem>
             ))}
           </DropdownMenuContent>
-        </DropdownMenu>
+        </DropdownMenu>}
       </div>
       {filters ?? <ArtifactKindFilters kind={kind} onKindChange={selectKind} size="standard" />}
     </div>

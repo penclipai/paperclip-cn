@@ -44,7 +44,17 @@ export function discoverWorkspacePackagePaths(rootDir = repoRoot) {
     for (const entry of readdirSync(dirPath, { withFileTypes: true })) {
       if (!entry.isDirectory()) continue;
       if (IGNORED_DIR_NAMES.has(entry.name)) continue;
-      visit(path.join(dirPath, entry.name));
+      const childPath = path.join(dirPath, entry.name);
+      const rel = path.relative(rootDir, childPath).split(path.sep).join("/");
+      if (
+        rel.startsWith("packages/desktop-electron/.stage") ||
+        rel.startsWith("packages/desktop-electron/app-runtime") ||
+        rel.startsWith("packages/plugins/sandbox-providers/") ||
+        rel.startsWith("packages/plugins/examples/plugin-orchestration-smoke-example")
+      ) {
+        continue;
+      }
+      visit(childPath);
     }
   }
 

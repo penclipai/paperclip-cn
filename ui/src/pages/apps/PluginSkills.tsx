@@ -4,34 +4,20 @@ import { Check, Loader2, Package } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { translateInstant } from "@/i18n";
 import { companySkillsApi } from "@/api/companySkills";
-import { mcpSkillsApi } from "@/api/mcpSkills";
+import { companySkillsAutocompleteQueryOptions } from "@/lib/companySkillsAutocompleteQuery";
+import { mcpSkillsListQuery } from "@/lib/mcp-skills-query";
+import { Link } from "@/lib/router";
 import { Button } from "@/components/ui/button";
 import { describeError } from "@/api/errors";
 import { QueryErrorState } from "@/components/QueryView";
 import { queryKeys } from "@/lib/queryKeys";
 
 /** Skills Paperclip applies on its own while an agent is assigned the connector (server/src/services/connector-runtime.ts). */
-const BUILT_IN_SKILLS: Record<string, { name: string; descriptionKey: string; defaultDescription: string }> = {
-  slack: {
-    name: "slack",
-    descriptionKey: "apps.plugins.skills.builtIn.slack",
-    defaultDescription: "How to read and post in Slack through the governed Slack tools.",
-  },
-  agentmail: {
-    name: "agentmail",
-    descriptionKey: "apps.plugins.skills.builtIn.agentmail",
-    defaultDescription: "How to send, read and reply to email from an assigned inbox.",
-  },
-  "browser-use-cloud": {
-    name: "browser-use-cloud",
-    descriptionKey: "apps.plugins.skills.builtIn.browserUseCloud",
-    defaultDescription: "How to drive a cloud browser session for web tasks.",
-  },
-  speko: {
-    name: "speko",
-    descriptionKey: "apps.plugins.skills.builtIn.speko",
-    defaultDescription: "How to place and handle phone calls with Speko.",
-  },
+const BUILT_IN_SKILLS: Record<string, { name: string; description: string }> = {
+  slackbot: { name: "slack", description: "How to read and post in Slack through the governed Slack tools." },
+  agentmail: { name: "agentmail", description: "How to send, read and reply to email from an assigned inbox." },
+  "browser-use-cloud": { name: "browser-use-cloud", description: "How to drive a cloud browser session for web tasks." },
+  speko: { name: "speko", description: "How to place and handle phone calls with Speko." },
 };
 
 /** Catalog skills that pair with a connector. The pairing lives here until the catalog can declare it. */
@@ -64,32 +50,30 @@ export function PluginSkills({
   slug,
   name,
   connectionIds,
-  onNavigate,
 }: {
   companyId: string;
   slug: string;
   name: string;
   connectionIds: readonly string[];
-  onNavigate: (href: string) => void;
 }) {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
   const builtIn = BUILT_IN_SKILLS[slug];
   const catalogIds = CATALOG_SKILL_IDS[slug] ?? [];
+  const publishedQueryOptions = mcpSkillsListQuery(companyId);
   const publishedQuery = useQuery({
-    queryKey: queryKeys.mcpSkills.list(companyId),
-    queryFn: () => mcpSkillsApi.list(companyId),
-    enabled: connectionIds.length > 0,
+    ...publishedQueryOptions,
+    enabled: publishedQueryOptions.enabled && connectionIds.length > 0,
   });
   const catalogQuery = useQuery({
     queryKey: CATALOG_QUERY_KEY,
     queryFn: () => companySkillsApi.catalogList(),
     enabled: catalogIds.length > 0,
   });
+  const installedAutocompleteQuery = companySkillsAutocompleteQueryOptions(companyId);
   const installedQuery = useQuery({
-    queryKey: queryKeys.companySkills.list(companyId),
-    queryFn: () => companySkillsApi.list(companyId),
-    enabled: catalogIds.length > 0,
+    ...installedAutocompleteQuery,
+    enabled: installedAutocompleteQuery.enabled && catalogIds.length > 0,
   });
   const install = useMutation({
     mutationFn: (catalogSkillId: string) => companySkillsApi.installCatalog(companyId, { catalogSkillId }),
@@ -113,7 +97,7 @@ export function PluginSkills({
   return (
     <section aria-labelledby="plugin-skills-title" className="flex flex-col gap-2">
       <h2 id="plugin-skills-title" className="flex items-baseline gap-2 px-4 text-sm text-muted-foreground">
-        {t("Skills")} {count > 0 ? <span className="tabular-nums">{count}</span> : null}
+        Skills {count > 0 ? <span className="count-badge tabular-nums">{count}</span> : null}
       </h2>
       {failed.length > 0 ? (
         <QueryErrorState
@@ -125,7 +109,7 @@ export function PluginSkills({
       ) : null}
       {count > 0 ? <ul aria-label={t("apps.plugins.skills.listAria", { name, defaultValue: `Skills that come with ${name}` })} className="divide-y divide-border rounded-2xl bg-muted/50">
         {builtIn ? (
-          <SkillRow name={builtIn.name} detail={translateInstant(builtIn.descriptionKey, { defaultValue: builtIn.defaultDescription })}>
+          <SkillRow name={builtIn.name} detail={translateInstant(builtIn.description)}>
             <span className="shrink-0 text-xs text-muted-foreground">
               {t("apps.plugins.skills.addedForAgents", { name, defaultValue: `Added for agents assigned ${name}` })}
             </span>
@@ -139,10 +123,15 @@ export function PluginSkills({
                 {t("Approved")}
               </span>
             ) : (
-              <Button type="button" variant="outline" size="sm" className="shrink-0" onClick={() => onNavigate("/skills")}>
-                {skill.status === "pending_review"
-                  ? t("Review")
-                  : t("apps.plugins.skills.openInSkills", { defaultValue: "Open in Skills" })}
+              <Button
+                asChild
+                variant="outline"
+                size="sm"
+                className="shrink-0"
+              >
+                <Link to="/skills?tab=review">
+                  {skill.status === "pending_review" ? t("Review") : t("apps.plugins.skills.openInSkills", { defaultValue: "Open in Skills" })}
+                </Link>
               </Button>
             )}
           </SkillRow>
@@ -153,9 +142,11 @@ export function PluginSkills({
           return (
             <SkillRow key={skill.id} name={skill.name} detail={skill.description}>
               {!installedKnown ? null : installed ? (
-                <Button type="button" variant="ghost" size="sm" className="shrink-0" onClick={() => onNavigate("/skills")}>
-                  <Check aria-hidden />
-                  {t("apps.plugins.skills.addedChooseAgents", { defaultValue: "Added · choose agents" })}
+                <Button asChild variant="ghost" size="sm" className="shrink-0">
+                  <Link to="/skills">
+                    <Check aria-hidden />
+                    {t("apps.plugins.skills.addedChooseAgents", { defaultValue: "Added · choose agents" })}
+                  </Link>
                 </Button>
               ) : (
                 <Button type="button" variant="outline" size="sm" className="shrink-0" disabled={pending} aria-label={t("apps.plugins.skills.addNamedAria", { name: skill.name, defaultValue: `Add ${skill.name}` })} onClick={() => install.mutate(skill.id)}>

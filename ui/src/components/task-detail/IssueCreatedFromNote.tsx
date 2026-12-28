@@ -7,6 +7,7 @@ import {
   rememberIssueDetailLocationState,
 } from "@/lib/issueDetailBreadcrumb";
 import { Link } from "@/lib/router";
+import { ANALYTICS_WORK_CONTENT_CLASS } from "@/lib/analytics/privacy";
 import { cn } from "@/lib/utils";
 
 export interface IssueCreatedFromNoteProps {
@@ -37,7 +38,7 @@ export function IssueCreatedFromNote({ createdFrom, issueLinkState, className }:
         to={createIssueDetailPath(ref)}
         state={issueLinkState}
         onClickCapture={() => rememberIssueDetailLocationState(ref, issueLinkState)}
-        className="min-w-0 truncate hover:text-foreground transition-colors"
+        className={cn("min-w-0 truncate hover:text-foreground transition-colors", ANALYTICS_WORK_CONTENT_CLASS)}
         title={issue.title}
       >
         {issue.identifier ? `${issue.identifier} ${issue.title}` : issue.title}

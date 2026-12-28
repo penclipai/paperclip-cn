@@ -1,5 +1,6 @@
 import { translateInstant } from "@/i18n";
 import { useTranslation } from "react-i18next";
+import { uiStyle } from "@/lib/ui-refresh";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { Agent } from "@penclipai/shared";
 import { displayAgentRole } from "@/lib/agent-role";
@@ -217,7 +218,7 @@ function AgentChatPickerResults({
                           agentName: agent.name,
                         },
                       )}
-                      className="shrink-0 bg-primary font-mono tabular-nums text-primary-foreground"
+                      className={uiStyle("shrink-0 bg-primary font-mono tabular-nums text-primary-foreground", "shrink-0 count-unread")}
                     >
                       {unreadCount}
                     </Badge>

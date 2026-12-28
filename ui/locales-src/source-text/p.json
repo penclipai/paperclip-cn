@@ -234,6 +234,11 @@
     "zh-CN": "Paperclip 无法加载恢复此连接所需的提供商详情，保留的连接未发生变化。",
     "reviewedEnglishHash": "e1168a08294f3c2180059b8852998a9935611306104312bb95e987ea2365d015"
   },
+  "Paperclip couldn’t read the provider’s sign-in settings. Confirm the server address or try again shortly.": {
+    "en": "Paperclip couldn’t read the provider’s sign-in settings. Confirm the server address or try again shortly.",
+    "zh-CN": "Paperclip 无法读取提供商的登录设置。请确认服务器地址或稍后重试。",
+    "reviewedEnglishHash": "b0cf0d85710e171478cfd71a71924ebfedf16f690eeb1f9ef69f94c4e2d45b9b"
+  },
   "Paperclip creates a fresh one-hour runtime token when an agent run starts, then revokes it when the run ends. Codex can receive the same gateway through both an app connection and the managed-gateway path, so one run may leave two revoked rows. These are audit history, not repeated manual tokens.": {
     "en": "Paperclip creates a fresh one-hour runtime token when an agent run starts, then revokes it when the run ends. Codex can receive the same gateway through both an app connection and the managed-gateway path, so one run may leave two revoked rows. These are audit history, not repeated manual tokens.",
     "zh-CN": "智能体运行开始时，Paperclip 会创建一个有效期为一小时的新运行时令牌，并在运行结束时撤销。Codex 可通过应用连接和托管网关两种路径接入同一网关，因此一次运行可能留下两条已撤销记录。这些属于审计历史，并非重复的手动令牌。",
@@ -543,6 +548,16 @@
     "en": "Paused agents",
     "zh-CN": "已暂停智能体",
     "reviewedEnglishHash": "751e5a2323f2a240d9e229c71b163c2cfff444a591d1d15a262571306fcbc85f"
+  },
+  "Paused by a user": {
+    "en": "Paused by a user",
+    "zh-CN": "已由用户暂停",
+    "reviewedEnglishHash": "7d71fb383b197494c12a71e39756712bde82ee47aea3f956e2043fe74f2cbf19"
+  },
+  "Paused by a user after {{duration}}": {
+    "en": "Paused by a user after {{duration}}",
+    "zh-CN": "{{duration}}后由用户暂停",
+    "reviewedEnglishHash": "3c8fc2795255584d8e97a251d000eba252c7076dbce0f6d79c4eb28f7fd0d19b"
   },
   "Paused by board": {
     "en": "Paused by board",

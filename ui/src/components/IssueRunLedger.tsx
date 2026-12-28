@@ -1,5 +1,6 @@
 import { translateInstant } from "@/i18n";
 import { useTranslation } from "react-i18next";
+import { uiStyle } from "@/lib/ui-refresh";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { AgentQueueWait } from "./AgentQueueWait";
 import { agentQueueWaitOf, isWaitingToStart } from "../lib/agent-queue-wait";
@@ -31,6 +32,8 @@ import { keepPreviousDataForSameQueryTail } from "../lib/query-placeholder-data"
 import { describeRunRetryState } from "../lib/runRetryState";
 import { ProviderLimitMessage } from "./ProviderLimitMessage";
 import { readSourceResolvedWatchdogFold } from "../lib/source-resolved-watchdog-fold";
+import { indexRecoveredRetryRuns } from "../lib/recovered-retry-runs";
+import { RecoveredRetryDisclosure } from "./RecoveredRetryDisclosure";
 import { SourceResolvedFoldBadge } from "./SourceResolvedFoldBadge";
 import { ResponsibleUserDenialNotice } from "./ResponsibleUserDenialNotice";
 import { RunnerInspector } from "./RunnerInspector";
@@ -40,7 +43,7 @@ import {
   runRequestedProviderTrace,
 } from "./ProviderTraceStatusBadge";
 import { readFromIssueChatBootstrap } from "@/lib/issue-chat-bootstrap";
-import { ANALYTICS_MASK_CLASS } from "@/lib/analytics/privacy";
+import { ANALYTICS_MASK_CLASS, ANALYTICS_WORK_CONTENT_CLASS } from "@/lib/analytics/privacy";
 
 type IssueRunLedgerProps = {
   issueId: string;
@@ -101,7 +104,7 @@ type LivenessCopy = {
 const LIVENESS_COPY: Record<RunLivenessState, LivenessCopy> = {
   completed: {
     label: "Completed",
-    tone: "border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300",
+    tone: uiStyle("border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300", "border-success/30 bg-success-surface text-success"),
     description: "Task reached a terminal state.",
   },
   advanced: {
@@ -111,27 +114,27 @@ const LIVENESS_COPY: Record<RunLivenessState, LivenessCopy> = {
   },
   plan_only: {
     label: "Plan only",
-    tone: "border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-300",
+    tone: uiStyle("border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-300", "border-warning/30 bg-warning-surface text-warning"),
     description: "Run described future work without concrete action evidence.",
   },
   empty_response: {
     label: "Empty response",
-    tone: "border-orange-500/30 bg-orange-500/10 text-orange-700 dark:text-orange-300",
+    tone: uiStyle("border-orange-500/30 bg-orange-500/10 text-orange-700 dark:text-orange-300", "border-warning/30 bg-warning-surface text-warning"),
     description: "Run finished without useful output.",
   },
   blocked: {
     label: "Blocked",
-    tone: "border-yellow-500/30 bg-yellow-500/10 text-yellow-700 dark:text-yellow-300",
+    tone: uiStyle("border-yellow-500/30 bg-yellow-500/10 text-yellow-700 dark:text-yellow-300", "border-warning/30 bg-warning-surface text-warning"),
     description: "Run or task declared a blocker.",
   },
   failed: {
     label: "Failed",
-    tone: "border-red-500/30 bg-red-500/10 text-red-700 dark:text-red-300",
+    tone: uiStyle("border-red-500/30 bg-red-500/10 text-red-700 dark:text-red-300", "border-destructive/30 bg-danger-surface text-destructive"),
     description: "Run ended unsuccessfully.",
   },
   needs_followup: {
     label: "Needs follow-up",
-    tone: "border-sky-500/30 bg-sky-500/10 text-sky-700 dark:text-sky-300",
+    tone: uiStyle("border-sky-500/30 bg-sky-500/10 text-sky-700 dark:text-sky-300", "border-info/30 bg-info-surface text-info"),
     description:
       "Run produced useful output but did not prove concrete progress.",
   },
@@ -145,7 +148,7 @@ const PENDING_LIVENESS_COPY: LivenessCopy = {
 
 const RETRY_PENDING_LIVENESS_COPY: LivenessCopy = {
   label: "Retry pending",
-  tone: "border-blue-500/30 bg-blue-500/10 text-blue-700 dark:text-blue-300",
+  tone: uiStyle("border-blue-500/30 bg-blue-500/10 text-blue-700 dark:text-blue-300", "border-info/30 bg-info-surface text-info"),
   description: "Paperclip queued an automatic retry that has not started yet.",
 };
 
@@ -172,11 +175,11 @@ const RUN_OUTPUT_SILENCE_COPY: Partial<
 > = {
   suspicious: {
     label: "Output silence",
-    tone: "border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-300",
+    tone: uiStyle("border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-300", "border-warning/30 bg-warning-surface text-warning"),
   },
   critical: {
     label: "Critical silence",
-    tone: "border-red-500/30 bg-red-500/10 text-red-700 dark:text-red-300",
+    tone: uiStyle("border-red-500/30 bg-red-500/10 text-red-700 dark:text-red-300", "border-destructive/30 bg-danger-surface text-destructive"),
   },
   snoozed: {
     label: "Silence snoozed",
@@ -307,8 +310,8 @@ function runSummary(
   return `${statusLabel(run.status)} by ${agentName}`;
 }
 
-function livenessCopyForRun(run: LedgerRun) {
-  if (run.status === "scheduled_retry") return RETRY_PENDING_LIVENESS_COPY;
+function livenessCopyForRun(run: LedgerRun, hasActiveRetry = false) {
+  if (run.status === "scheduled_retry" || hasActiveRetry) return RETRY_PENDING_LIVENESS_COPY;
   if (run.livenessState) return LIVENESS_COPY[run.livenessState];
   return isActiveRun(run) ? PENDING_LIVENESS_COPY : MISSING_LIVENESS_COPY;
 }
@@ -333,7 +336,7 @@ function stopReasonLabel(run: RunForIssue) {
     return "max turns exhausted";
   if (stopReason === "budget_paused") return "budget paused";
   if (stopReason === "cancelled") return "cancelled";
-  if (stopReason === "paused") return "paused by board";
+  if (stopReason === "paused") return "paused by a user";
   if (stopReason === "process_lost") return "process lost";
   if (stopReason === "unmanaged_background_task_stopped")
     return "unmanaged background task stopped";
@@ -434,7 +437,7 @@ function canBoardRecordWatchdogDecision(
 
 function watchdogDecisionErrorMessage(error: unknown) {
   if (error instanceof ApiError && error.status === 403) {
-    return "Only the board or the assigned recovery owner can record watchdog decisions";
+    return "Only a user or the assigned recovery owner can record watchdog decisions";
   }
   return error instanceof Error && error.message.trim().length > 0
     ? error.message
@@ -471,7 +474,14 @@ export function IssueRunLedger({
   });
   const { data: liveRuns } = useQuery({
     queryKey: queryKeys.issues.liveRuns(issueId),
-    queryFn: () => readFromIssueChatBootstrap(queryClient, queryKeys.issues.liveRuns(issueId), issueId, (item) => item.liveRuns, () => heartbeatsApi.liveRunsForIssue(issueId)),
+    queryFn: ({ signal }) =>
+      readFromIssueChatBootstrap(
+        queryClient,
+        queryKeys.issues.liveRuns(issueId),
+        issueId,
+        (item) => item.liveRuns,
+        () => heartbeatsApi.liveRunsForIssue(issueId, { signal }),
+      ),
     enabled: hasLiveRuns,
     refetchInterval: 3000,
     placeholderData:
@@ -479,7 +489,14 @@ export function IssueRunLedger({
   });
   const { data: activeRun = null } = useQuery({
     queryKey: queryKeys.issues.activeRun(issueId),
-    queryFn: () => heartbeatsApi.activeRunForIssue(issueId),
+    queryFn: ({ signal }) =>
+      readFromIssueChatBootstrap(
+        queryClient,
+        queryKeys.issues.activeRun(issueId),
+        issueId,
+        (item) => item.activeRun,
+        () => heartbeatsApi.activeRunForIssue(issueId, { signal }),
+      ),
     enabled: hasLiveRuns || issueStatus === "in_progress",
     refetchInterval: hasLiveRuns ? false : 3000,
     placeholderData: keepPreviousDataForSameQueryTail<ActiveRunForIssue | null>(
@@ -494,7 +511,7 @@ export function IssueRunLedger({
     boardAccess?.source === "local_implicit" || boardAccess?.isInstanceAdmin === true;
   const { data: providerTraceRows } = useQuery({
     queryKey: queryKeys.providerTraceMetadata(companyId, traceRunIds),
-    queryFn: () => heartbeatsApi.providerTraceMetadata(companyId, traceRunIds),
+    queryFn: ({ signal }) => heartbeatsApi.providerTraceMetadata(companyId, traceRunIds, { signal }),
     enabled: canInspectProviderTrace && traceRunIds.length > 0,
   });
   const providerTraceMetadata = useMemo(
@@ -619,9 +636,14 @@ export function IssueRunLedgerContent({
 }: IssueRunLedgerContentProps) {
   useTranslation();
   const [inspectedRun, setInspectedRun] = useState<LedgerRun | null>(null);
+  const [expandedWinnerIds, setExpandedWinnerIds] = useState<Record<string, boolean>>({});
   const ledgerRuns = useMemo(
     () => mergeRuns(runs, liveRuns, activeRun),
     [activeRun, liveRuns, runs],
+  );
+  const recoveryIndex = useMemo(
+    () => indexRecoveredRetryRuns(ledgerRuns, (run) => run.runId, { sameScope: true }),
+    [ledgerRuns],
   );
   useEffect(() => {
     if (inspectedRun || typeof window === "undefined") return;
@@ -646,6 +668,7 @@ export function IssueRunLedgerContent({
   const feedItems = useMemo<LedgerFeedItem[]>(() => {
     const items: LedgerFeedItem[] = [];
     for (const run of ledgerRuns) {
+      if (recoveryIndex.recoveredByRunId.has(run.runId)) continue;
       items.push({
         kind: "run",
         id: run.runId,
@@ -673,7 +696,7 @@ export function IssueRunLedgerContent({
       if (a.kind !== b.kind) return a.kind === "run" ? -1 : 1;
       return b.id.localeCompare(a.id);
     });
-  }, [activityEvents, canRenderActivityEvents, ledgerRuns]);
+  }, [activityEvents, canRenderActivityEvents, ledgerRuns, recoveryIndex.recoveredByRunId]);
 
   return (
     <section className="space-y-3" aria-label={translateInstant("Task run ledger")}>
@@ -719,7 +742,7 @@ export function IssueRunLedgerContent({
                   <span className="shrink-0 font-mono text-muted-foreground">
                     {child.identifier ?? child.id.slice(0, 8)}
                   </span>
-                  <span className="truncate">{child.title}</span>
+                  <span className={cn("truncate", ANALYTICS_WORK_CONTENT_CLASS)}>{child.title}</span>
                   <span className="shrink-0 text-muted-foreground">
                     {statusLabel(child.status)}
                   </span>
@@ -739,8 +762,8 @@ export function IssueRunLedgerContent({
           className={cn(
             "rounded-md border px-3 py-2 text-xs",
             latestSilentRun.outputSilence.level === "critical"
-              ? "border-red-500/30 bg-red-500/10 text-red-900 dark:text-red-200"
-              : "border-amber-500/30 bg-amber-500/10 text-amber-900 dark:text-amber-200",
+              ? uiStyle("border-red-500/30 bg-red-500/10 text-red-900 dark:text-red-200", "border-destructive/30 bg-danger-surface text-destructive")
+              : uiStyle("border-amber-500/30 bg-amber-500/10 text-amber-900 dark:text-amber-200", "border-warning/30 bg-warning-surface text-warning"),
           )}
         >
           <p className="font-medium">
@@ -822,7 +845,7 @@ export function IssueRunLedgerContent({
             </div>
           ) : null}
           {watchdogDecisionError ? (
-            <p className="mt-2 rounded-md border border-red-500/30 bg-red-500/10 px-2 py-1 text-(length:--text-micro) text-red-900 dark:text-red-200">
+            <p className={`mt-2 rounded-md border ${uiStyle("border-red-500/30 bg-red-500/10 px-2 py-1 text-(length:--text-micro) text-red-900 dark:text-red-200", "border-destructive/30 bg-danger-surface px-2 py-1 text-(length:--text-micro) text-destructive")}`}>
               {watchdogDecisionError}
             </p>
           ) : null}
@@ -846,14 +869,18 @@ export function IssueRunLedgerContent({
               );
             }
             const run = item.run;
+            const healedAttempts = recoveryIndex.healedAttemptsByWinnerId.get(run.runId) ?? [];
+            const hasActiveRetry = recoveryIndex.activeRetryByRunId.has(run.runId);
             const nextAction = run.execution ? run.execution.nextAction : run.nextAction;
             const agentQueue = isWaitingToStart(run) ? agentQueueWaitOf(run.execution) : null;
-            const liveness = livenessCopyForRun(run);
+            const liveness = livenessCopyForRun(run, hasActiveRetry);
             const stopReason = stopReasonLabel(run);
             const duration = formatDuration(run.startedAt, run.finishedAt);
             const exhausted = hasExhaustedContinuation(run);
             const continuation = continuationLabel(run);
-            const retryState = describeRunRetryState(run);
+            const retryState = healedAttempts.length > 0 && run.status === "succeeded"
+              ? null
+              : describeRunRetryState(run);
             const agentName = compactAgentName(run, agentMap);
             const onBehalfOfLabel = run.responsibleUserId
               ? responsibleUserLabel(resolveUserLabel?.(run.responsibleUserId))
@@ -892,9 +919,10 @@ export function IssueRunLedgerContent({
                     {statusLabel(run.status)}
                   </span>
                   {run.isLive && !isWaitingToStart(run) ? (
-                    <span className="inline-flex items-center gap-1 rounded-md border border-blue-500/30 bg-blue-500/10 px-1.5 py-0.5 text-(length:--text-micro) text-blue-700 dark:text-blue-300">
-                      <span className="h-1.5 w-1.5 rounded-full bg-blue-500" />
-                      {translateInstant("issueRunLedger.live")}</span>
+                    <span className={`inline-flex items-center gap-1 rounded-md border ${uiStyle("border-blue-500/30 bg-blue-500/10 px-1.5 py-0.5 text-(length:--text-micro) text-blue-700 dark:text-blue-300", "border-info/30 bg-info-surface px-1.5 py-0.5 text-(length:--text-micro) text-info")}`}>
+                      <span className={uiStyle("h-1.5 w-1.5 rounded-full bg-blue-500", "h-1.5 w-1.5 rounded-full bg-interactive")} />
+                      {translateInstant("issueRunLedger.live")}
+                    </span>
                   ) : null}
                   <ProviderTraceStatusBadge
                     trace={providerTraceMetadata.get(run.runId)}
@@ -911,8 +939,9 @@ export function IssueRunLedgerContent({
                     {liveness.label}
                   </span>
                   {exhausted ? (
-                    <span className="rounded-md border border-red-500/30 bg-red-500/10 px-1.5 py-0.5 text-(length:--text-micro) font-medium text-red-700 dark:text-red-300">
-                      {translateInstant("issueRunLedger.exhausted")}</span>
+                    <span className={uiStyle("rounded-md border border-red-500/30 bg-red-500/10 px-1.5 py-0.5 text-(length:--text-micro) font-medium text-red-700 dark:text-red-300", "rounded-md border border-destructive/30 bg-danger-surface px-1.5 py-0.5 text-(length:--text-micro) font-medium text-destructive")}>
+                      {translateInstant("issueRunLedger.exhausted")}
+                    </span>
                   ) : null}
                   {continuation ? (
                     <span className="text-(length:--text-micro) text-muted-foreground">
@@ -985,6 +1014,49 @@ export function IssueRunLedgerContent({
                       </p>
                     ) : null}
                   </div>
+                ) : null}
+
+                {healedAttempts.length > 0 ? (
+                  <RecoveredRetryDisclosure
+                    count={healedAttempts.length}
+                    expanded={Boolean(expandedWinnerIds[run.runId])}
+                    onToggle={() =>
+                      setExpandedWinnerIds((prev) => ({
+                        ...prev,
+                        [run.runId]: !prev[run.runId],
+                      }))
+                    }
+                  >
+                    {healedAttempts.map((attempt) => {
+                      const attemptDuration = formatDuration(attempt.startedAt, attempt.finishedAt);
+                      return (
+                        <div
+                          key={`healed:${attempt.runId}`}
+                          className="flex flex-wrap items-center gap-1.5 rounded-md border border-border/50 bg-muted/15 px-2.5 py-1.5 text-(length:--text-micro) text-muted-foreground"
+                        >
+                          <span>Attempt</span>
+                          <Link
+                            to={`/agents/${attempt.agentId}/runs/${attempt.runId}`}
+                            className="font-mono text-foreground hover:underline"
+                          >
+                            {attempt.runId.slice(0, 8)}
+                          </Link>
+                          <span>({statusLabel(attempt.status)})</span>
+                          {attemptDuration ? <span>· {attemptDuration}</span> : null}
+                          <span className="ml-auto shrink-0">
+                            {relativeTime(attempt.startedAt ?? attempt.createdAt)}
+                          </span>
+                          <button
+                            type="button"
+                            className="rounded-md border border-border px-1.5 py-0.5 text-(length:--text-micro) text-foreground hover:bg-accent/40"
+                            onClick={() => setInspectedRun(attempt)}
+                          >
+                            Inspect run
+                          </button>
+                        </div>
+                      );
+                    })}
+                  </RecoveredRetryDisclosure>
                 ) : null}
 
                 {run.livenessReason ? (

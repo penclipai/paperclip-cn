@@ -5,10 +5,12 @@ import { Button } from "@/components/ui/button";
 
 export type FilePreviewMode = "rendered" | "raw";
 
-export function FilePreviewModeToggle({ mode, onChange, label }: {
+export function FilePreviewModeToggle({ mode, onChange, label, rawDisabled = false, rawDisabledTitle }: {
   mode: FilePreviewMode;
   onChange: (mode: FilePreviewMode) => void;
   label: string;
+  rawDisabled?: boolean;
+  rawDisabledTitle?: string;
 }) {
   useTranslation();
   return (
@@ -16,7 +18,16 @@ export function FilePreviewModeToggle({ mode, onChange, label }: {
       <Button type="button" size="icon-sm" variant={mode === "rendered" ? "secondary" : "ghost"} aria-label={translateInstant("Rendered")} title={translateInstant("Rendered")} aria-pressed={mode === "rendered"} onClick={() => onChange("rendered")}>
         <Eye aria-hidden />
       </Button>
-      <Button type="button" size="icon-sm" variant={mode === "raw" ? "secondary" : "ghost"} aria-label={translateInstant("Raw")} title={translateInstant("Raw")} aria-pressed={mode === "raw"} onClick={() => onChange("raw")}>
+      <Button
+        type="button"
+        size="icon-sm"
+        variant={mode === "raw" && !rawDisabled ? "secondary" : "ghost"}
+        aria-label={translateInstant("Raw")}
+        title={rawDisabled ? (rawDisabledTitle ?? "Raw view unavailable for large files") : "Raw"}
+        aria-pressed={mode === "raw" && !rawDisabled}
+        disabled={rawDisabled}
+        onClick={() => onChange("raw")}
+      >
         <Code2 aria-hidden />
       </Button>
     </div>

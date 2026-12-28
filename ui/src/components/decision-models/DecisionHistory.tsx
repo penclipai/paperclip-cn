@@ -50,21 +50,18 @@ export function DecisionHistoryTable({ entries, fastResponse = false, fastRespon
   return <div className="space-y-3">
     <p className="text-xs text-muted-foreground">{translateInstant("Recent requests. Inputs are not retained.")}</p>
     <div className="overflow-x-auto"><table className="w-full text-sm" aria-label={fastResponse ? translateInstant("fastResponses.tableAria", { defaultValue: "Fast responses" }) : translateInstant("decisionHistory.tableAria", { defaultValue: "Decision requests" })}>
-      <thead><tr className="border-b border-border text-muted-foreground">{columns.map(label => <th key={label} className="px-3 py-2 text-left font-medium">{label}</th>)}</tr></thead>
-      <tbody>{entries.map(row => {
-        const statusInfo = STATUS_KEYS[row.status] ?? STATUS_KEYS.failed;
-        return <tr key={row.id} className="border-b border-border last:border-0">
-          <td className="px-3 py-3"><div className="whitespace-nowrap">{formatDateTime(row.startedAt)}</div><div className="text-xs text-muted-foreground">{row.feature === "settings.test" ? translateInstant("decisionHistory.setupTest", { defaultValue: "Setup test" }) : row.feature}</div></td>
-          <td className="px-3 py-3">{row.actorType === "system" ? translateInstant("Paperclip services") : row.userName ?? (row.responsibleUserId === "local-board" ? translateInstant("Board") : translateInstant("decisionHistory.formerUser", { defaultValue: "Former user" }))}</td>
-          <td className="px-3 py-3">{row.issueId ? <Link className="underline underline-offset-4" to={`/issues/${row.issueIdentifier ?? row.issueId}`}>{row.issueIdentifier ?? translateInstant("View task")}</Link> : "—"}</td>
-          {fastResponse && <td className={`px-3 py-3 ${ANALYTICS_MASK_CLASS}`}>{row.connectionName ?? (row.connectionId ? translateInstant("decisionHistory.removedConnection", { defaultValue: "Removed connection" }) : "—")}</td>}
-          <td className="px-3 py-3 font-mono text-xs">{row.model}</td>
-          <td className="px-3 py-3"><div>{translateInstant(statusInfo.key, { defaultValue: statusInfo.defaultValue })}</div>{row.publicationStatus && <div className="text-xs text-muted-foreground">{row.publicationStatus}</div>}{row.errorCode && <div className="text-xs text-muted-foreground">{row.errorCode.replaceAll("_", " ")}</div>}</td>
-          <td className="px-3 py-3 font-mono">{row.durationMs === null ? "—" : `${(row.durationMs / 1000).toFixed(1)}s`}</td>
-          <td className="whitespace-nowrap px-3 py-3 font-mono">{row.inputTokens === null ? "—" : formatTokens(row.inputTokens)} / {row.outputTokens === null ? "—" : formatTokens(row.outputTokens)}</td>
-          <td className="px-3 py-3 font-mono"><div>{row.costCents === null ? translateInstant("Unknown") : formatDetailedCents(row.costCents)}</div>{row.costStatus !== "unpriced" && row.costStatus && <span className="text-xs text-muted-foreground">{row.costStatus === "estimated" ? translateInstant("Estimated") : translateInstant("decisionHistory.reported", { defaultValue: "Reported" })}</span>}</td>
-        </tr>;
-      })}</tbody>
+      <thead><tr className="border-b border-border text-muted-foreground">{["When / feature", "Responsible", "Task", ...(fastResponse ? ["Connection"] : []), "Model", "Status", "Duration", "Tokens in / out", "Cost"].map(label => <th key={label} className="px-3 py-2 text-left font-medium">{label}</th>)}</tr></thead>
+      <tbody>{entries.map(row => <tr key={row.id} className="border-b border-border last:border-0">
+        <td className="px-3 py-3"><div className="whitespace-nowrap">{formatDateTime(row.startedAt)}</div><div className="text-xs text-muted-foreground">{row.feature === "settings.test" ? translateInstant("decisionHistory.setupTest", { defaultValue: "Setup test" }) : row.feature === "attention.user_priority" ? "Decisions prioritization" : row.feature === "attention.profile_distillation" ? "Decisions profile learning" : row.feature}</div></td>
+        <td className="px-3 py-3">{row.actorType === "system" ? translateInstant("Paperclip services") : row.userName ?? (row.responsibleUserId === "local-board" ? "Local user" : translateInstant("decisionHistory.formerUser", { defaultValue: "Former user" }))}</td>
+        <td className="px-3 py-3">{row.issueId ? <Link className="underline underline-offset-4" to={`/issues/${row.issueIdentifier ?? row.issueId}`}>{row.issueIdentifier ?? translateInstant("View task")}</Link> : "—"}</td>
+        {fastResponse && <td className={`px-3 py-3 ${ANALYTICS_MASK_CLASS}`}>{row.connectionName ?? (row.connectionId ? translateInstant("decisionHistory.removedConnection", { defaultValue: "Removed connection" }) : "—")}</td>}
+        <td className="px-3 py-3 font-mono text-xs">{row.model}</td>
+        <td className="px-3 py-3"><div>{row.status === "succeeded" ? "Succeeded" : row.status === "running" ? "Running" : row.status === "unknown" ? "Unresolved" : row.status === "skipped" ? "Skipped" : row.status === "pending" ? "Pending" : "Failed"}</div>{row.publicationStatus && <div className="text-xs text-muted-foreground">{row.publicationStatus}</div>}{row.errorCode && <div className="text-xs text-muted-foreground">{row.errorCode.replaceAll("_", " ")}</div>}</td>
+        <td className="px-3 py-3 font-mono">{row.durationMs === null ? "—" : `${(row.durationMs / 1000).toFixed(1)}s`}</td>
+        <td className="whitespace-nowrap px-3 py-3 font-mono">{row.inputTokens === null ? "—" : formatTokens(row.inputTokens)} / {row.outputTokens === null ? "—" : formatTokens(row.outputTokens)}</td>
+        <td className="px-3 py-3 font-mono"><div>{row.costCents === null ? translateInstant("Unknown") : formatDetailedCents(row.costCents)}</div>{row.costStatus !== "unpriced" && row.costStatus && <span className="text-xs text-muted-foreground">{row.costStatus === "estimated" ? translateInstant("Estimated") : translateInstant("decisionHistory.reported", { defaultValue: "Reported" })}</span>}</td>
+      </tr>)}</tbody>
     </table></div>
   </div>;
 }

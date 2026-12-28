@@ -2,6 +2,8 @@ import type { ComponentProps } from "react";
 import { useTranslation } from "react-i18next";
 import { useIssueNavigationPrefetch } from "@/hooks/useIssueNavigationPrefetch";
 import { SidebarNavItem } from "./SidebarNavItem";
+import { ANALYTICS_WORK_CONTENT_CLASS } from "@/lib/analytics/privacy";
+import { uiRefresh } from "@/lib/ui-refresh";
 import { cn } from "@/lib/utils";
 
 /** The route reference a Recents link opens: the identifier when the task has one. */
@@ -30,8 +32,8 @@ export function RecentTaskNavItem({
   const linkHandlers = useIssueNavigationPrefetch(pathRef);
   const unreadLabel = t("Unread", { defaultValue: "Unread" });
   return <SidebarNavItem {...props} to={to ?? `/issues/${pathRef}`} linkHandlers={linkHandlers}
-    labelClassName={cn(task.isUnreadForMe && "font-semibold", labelClassName)}
-    trailing={<>{trailing}{task.isUnreadForMe && <span className="flex shrink-0 items-center" aria-label={unreadLabel}>
-      <span className="size-1.5 rounded-full bg-primary" aria-hidden="true" /><span className="sr-only">{unreadLabel}</span>
+    labelClassName={cn(uiRefresh ? "font-normal" : task.isUnreadForMe && "font-semibold", ANALYTICS_WORK_CONTENT_CLASS, labelClassName)}
+    trailing={<>{trailing}{task.isUnreadForMe && <span className="flex shrink-0 items-center" aria-label="Unread">
+      <span className={cn("size-1.5 rounded-full", uiRefresh ? "bg-interactive" : "bg-primary")} aria-hidden="true" /><span className="sr-only">Unread</span>
     </span>}</>} />;
 }

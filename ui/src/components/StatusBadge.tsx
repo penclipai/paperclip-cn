@@ -1,8 +1,12 @@
+import { uiRefresh } from "@/lib/ui-refresh";
 import type { CSSProperties } from "react";
 import { useTranslation } from "react-i18next";
 import { resolveTaskStatusPresentation, type TaskStatusPresentationInput } from "../lib/task-status-presentation";
 import { cn } from "../lib/utils";
 import {
+  agentStatusColor,
+  brandChipBadge,
+  issueStatusColor,
   statusBadge,
   statusBadgeDefault,
   agentStatusMotion,
@@ -39,7 +43,7 @@ export function StatusBadge({ status, label, className }: { status: string; labe
   return (
     <span
       className={cn(
-        "inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium whitespace-nowrap shrink-0",
+        "status-badge inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium whitespace-nowrap shrink-0",
         statusBadge[status] ?? statusBadgeDefault,
         className
       )}
@@ -60,7 +64,10 @@ export function AgentStatusBadge({ status }: { status: string }) {
   const label = status === "active" ? "idle" : status;
   return (
     <span
-      className="status-chip inline-flex items-center rounded-full border px-3 py-1 text-xs font-medium leading-none whitespace-nowrap shrink-0"
+      className={cn(
+        "status-chip inline-flex items-center rounded-full border px-3 py-1 text-xs font-medium leading-none whitespace-nowrap shrink-0",
+        uiRefresh && brandChipBadge[agentStatusColor[status] ?? "gray"],
+      )}
       style={scStyle(cssVar)}
     >
       {t(`agentStatus.${statusKey(label)}`, {
@@ -103,6 +110,7 @@ export function IssueStatusBadge(props: TaskStatusPresentationInput) {
     <span
       className={cn(
         "status-chip inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-normal leading-none whitespace-nowrap shrink-0",
+        uiRefresh && brandChipBadge[issueStatusColor[glyphStatus] ?? "gray"],
         glyphStatus === "cancelled" && "line-through"
       )}
       style={scStyle(cssVar)}

@@ -106,7 +106,7 @@ export function RemoteMcpConnectionSetup({ provider, state: s, actions: a, agent
     authKind={authKind}
     grantKinds={fixedGrantKind ? [fixedGrantKind] : undefined}
     grantKind={s.grantKind}
-    setGrantKind={(grantKind) => { if (grantKind !== "agent") change({ grantKind }); }}
+    setGrantKind={(grantKind) => { if (grantKind === "user" || grantKind === "organization") change({ grantKind }); }}
     installChoice={s.allAgents ? "all" : "specific"}
     setInstallChoice={(choice) => change({ allAgents: choice === "all" })}
     installAgentIds={new Set(s.agentIds)}
@@ -139,7 +139,7 @@ export function RemoteMcpConnectionSetup({ provider, state: s, actions: a, agent
         {upstreamServiceName && <InlineBanner compact>{translateInstant("connectionUi.remoteMcp.providerHandlesService", { provider: provider.name, service: upstreamServiceName, defaultValue: "{{provider}} handles the connection and requests to {{service}}." })}{" "}{provider.id === "composio" ? translateInstant("After connecting this account, sign in to the app in Composio.") : translateInstant("Manage app sign-in in the provider, then refresh your gateway here.")}</InlineBanner>}
         {s.notice && <p role="status" className="text-sm text-muted-foreground">{s.notice}</p>}
 
-        {s.step === "access" && <AccessStepContent agents={agents} lockedAgentId={lockedAgentId} authKind="oauth" grantKinds={fixedGrantKind ? [fixedGrantKind] : undefined} grantKind={s.grantKind} setGrantKind={(grantKind) => { if (grantKind !== "agent") change({ grantKind }); }}
+        {s.step === "access" && <AccessStepContent agents={agents} lockedAgentId={lockedAgentId} authKind="oauth" grantKinds={fixedGrantKind ? [fixedGrantKind] : undefined} grantKind={s.grantKind} setGrantKind={(grantKind) => { if (grantKind === "user" || grantKind === "organization") change({ grantKind }); }}
           installChoice={s.allAgents ? "all" : "specific"} setInstallChoice={(choice) => change({ allAgents: choice === "all" })}
           installAgentIds={new Set(s.agentIds)} setInstallAgentIds={(ids) => change({ agentIds: [...ids] })}
           submitLabel={s.setupComplete ? "Done" : "Continue"} onBack={s.setupComplete ? a.finish : a.saveExit} onContinue={s.setupComplete ? a.finish : () => a.navigate("connect")} />}

@@ -19,8 +19,11 @@ import {
   isSerialE2eSpec,
   listE2eSpecs,
   partitionE2eShards,
+  SERIAL_SLOWDOWN_2W,
   resolveEffectiveParallelSpeedup,
+  resolveSerialSlowdown,
   selectE2eShard,
+  selectE2eSpecsForPlan,
 } from "../e2e-shard.mjs";
 
 const repoRoot = path.resolve(
@@ -71,10 +74,11 @@ function bashQuote(value) {
   return `'${value.replaceAll("'", "'\\\"'\\\"'")}'`;
 }
 
-function runShard(args) {
+function runShard(args, ciPlan = "") {
   const result = spawnSync(process.execPath, [script, ...args], {
     cwd: repoRoot,
     encoding: "utf8",
+    env: { ...process.env, CI_PLAN: ciPlan },
   });
   assert.equal(
     result.status,
@@ -189,7 +193,7 @@ ${script}`;
   }
 }
 
-function runAggregate(block, fullCi, overrides = {}) {
+function runAggregate(block, fullCi, overrides = {}, eventName = "pull_request") {
   const names = /needs: \[([^\]]+)\]/.exec(block)[1].split(", ");
   const results = Object.fromEntries(names.map((name) => [name, { result: overrides[name]
     ?? (name === "gate" || name === "policy" || fullCi ? "success" : "skipped") }]));
@@ -206,7 +210,7 @@ function runAggregate(block, fullCi, overrides = {}) {
   const code = block.split("          node --input-type=module <<'NODE'\n")[1].split("\n          NODE")[0]
     .split("\n").map((line) => line.slice(10)).join("\n");
   return spawnSync(process.execPath, ["--input-type=module", "-e", code], { encoding: "utf8", env: {
-    ...process.env, FULL_CI: String(fullCi), CI_PLAN: "", CI_RESULTS: JSON.stringify(results),
+    ...process.env, GITHUB_EVENT_NAME: eventName, FULL_CI: String(fullCi), CI_PLAN: "", CI_RESULTS: JSON.stringify(results),
   } });
 }
 
@@ -236,6 +240,84 @@ test("the e2e shards form a complete, non-overlapping partition", () => {
       "no shard may be empty — Playwright fails a run with no matching specs",
     );
   }
+});
+
+const planHead = "a".repeat(40);
+const scopedPlan = (changed, overrides = {}) => JSON.stringify({
+  version: 1, mode: "enabled", forceReason: null, changed,
+  diff: { head: planHead }, ...overrides,
+});
+
+test("release onboarding is omitted for unrelated changes without removing other browser specs", () => {
+  const files = listE2eSpecs();
+  const ordinary = files.filter(file => file !== "tests/e2e/release-onboarding.spec.ts");
+  for (const changed of [
+    ["ui/src/pages/Costs.tsx"],
+    ["ui/src/lib/onboarding-route.test.ts", "server/src/__tests__/onboarding-chat-route.test.ts"],
+    ["ui/src/pages/Approvals.tsx", "doc/testing/onboarding-first-chat-test-drive.md"],
+  ]) {
+    assert.deepEqual(selectE2eSpecsForPlan(files, scopedPlan(changed), planHead), ordinary);
+  }
+});
+
+test("release onboarding is retained for its flow, shared dependencies, and smoke fixtures", () => {
+  const files = listE2eSpecs();
+  for (const file of [
+    "ui/src/components/OnboardingWizard.tsx", "ui/src/components/onboarding/FooterNav.tsx",
+    "ui/src/lib/onboarding-route.ts", "ui/src/pages/AgentChat.tsx", "ui/src/pages/IssueDetail.tsx",
+    "ui/src/components/ui/button.tsx", "ui/src/api/agents.ts", "ui/src/context/CompanyContext.tsx",
+    "ui/src/index.css", "ui/src/pages/IssueDetail/history.ts",
+    "ui/src/components/task-chat/TaskChatComposer.tsx",
+    "ui/src/lib/new-agent-runtime-config.ts", "ui/src/components/ai-connections/AiConnectionField.tsx",
+    "ui/src/hooks/useAgentChatEnabled.ts", "ui/src/lib/recent-agent-chats.ts",
+    "server/src/routes/agents.ts", "server/src/services/onboarding-chat.ts",
+    "server/src/services/costs.ts",
+    "server/src/services/ai-api-key-test.ts", "server/src/services/agent-conversations.ts",
+    "packages/shared/src/question-set.ts", "packages/db/src/schema/agents.ts",
+    "tests/release-smoke/onboarding-scenario.ts", "tests/e2e/release-onboarding.spec.ts",
+    "tests/e2e/start-e2e-server.ts", "tests/e2e/fixtures/ai-connection-provider.mjs",
+  ]) {
+    assert.deepEqual(selectE2eSpecsForPlan(files, scopedPlan([file]), planHead), files, file);
+  }
+  for (const changed of [
+    ["ui/src/components/OnboardingWizard.tsx", "ui/src/components/SetupWizard.tsx"],
+    ["ui/src/pages/Costs.tsx", "ui/src/lib/new-agent-runtime-config.ts"],
+    ["ui/src/pages/Approvals.tsx", "ui/src/components/task-chat/TaskChatComposer.tsx"],
+  ]) assert.deepEqual(selectE2eSpecsForPlan(files, scopedPlan(changed), planHead), files);
+});
+
+test("release onboarding remains in full, unavailable, malformed, or stale plans", () => {
+  const files = listE2eSpecs();
+  for (const serialized of [
+    undefined, "", "{", "null", "[]", "{}",
+    scopedPlan([]), scopedPlan([null]), scopedPlan(["../outside.ts"]),
+    scopedPlan(["ui/src/pages/Costs.tsx"], { mode: "invalid" }),
+    scopedPlan(["ui/src/pages/Costs.tsx"], { mode: "shadow" }),
+    scopedPlan(["ui/src/pages/Costs.tsx"], { diff: null }),
+    scopedPlan(["ui/src/pages/Costs.tsx"], { version: 2 }),
+    scopedPlan(["ui/src/pages/Costs.tsx"], { mode: "full" }),
+    scopedPlan(["ui/src/pages/Costs.tsx"], { forceReason: "Diff unavailable" }),
+    scopedPlan(["ui/src/pages/Costs.tsx"], { diff: { head: "b".repeat(40) } }),
+  ]) {
+    assert.deepEqual(selectE2eSpecsForPlan(files, serialized, planHead), files);
+  }
+});
+
+test("conditional onboarding selection keeps an exact CLI shard partition", () => {
+  const result = spawnSync("git", ["rev-parse", "HEAD"], { cwd: repoRoot, encoding: "utf8" });
+  assert.equal(result.status, 0);
+  const serialized = scopedPlan(["ui/src/pages/Costs.tsx"], { diff: { head: result.stdout.trim() } });
+  const expected = listE2eSpecs().filter(file => file !== "tests/e2e/release-onboarding.spec.ts");
+  const shards = Array.from({ length: TARGET_HOSTED_SHARD_COUNT }, (_, index) =>
+    runShard(["--shard-index", String(index), "--shard-count", String(TARGET_HOSTED_SHARD_COUNT)], serialized));
+  assert.deepEqual(shards.flat().sort(), expected);
+  assert.ok(shards.every(shard => shard.length > 0));
+});
+
+test("the PR browser step passes the trusted change plan to shard selection", () => {
+  const block = readWorkflowJobs(readProposedTrustedPrWorkflow()).get("e2e_shards");
+  const step = block.split("      - name: Run e2e tests\n")[1].split("      - name:")[0];
+  assert.match(step, /CI_PLAN: \$\{\{ needs\.gate\.outputs\.plan \}\}/);
 });
 
 test("the ignored spec list matches playwright.config.ts testIgnore", () => {
@@ -294,6 +376,46 @@ test("resolveEffectiveParallelSpeedup matches Playwright worker scaling for 4-vC
   assert.equal(resolveEffectiveParallelSpeedup(6), 2.55);
   assert.equal(resolveEffectiveParallelSpeedup(8), EFFECTIVE_PARALLEL_SPEEDUP_4W);
   assert.equal(resolveEffectiveParallelSpeedup(16), EFFECTIVE_PARALLEL_SPEEDUP_4W);
+});
+
+test("resolveSerialSlowdown only calibrates 2-worker (4-vCPU hosted) runners", () => {
+  assert.equal(resolveSerialSlowdown(2), 1);
+  assert.equal(resolveSerialSlowdown(4), SERIAL_SLOWDOWN_2W);
+  assert.equal(resolveSerialSlowdown(5), SERIAL_SLOWDOWN_2W);
+  assert.equal(resolveSerialSlowdown(8), 1);
+});
+
+test("4-shard hosted partitioning splits serial specs across two shards with the hosted calibration", () => {
+  const durations = loadShardDurations(durationsManifest);
+  const specs = listE2eSpecs();
+  const options = { parallelWorkers: EFFECTIVE_PARALLEL_SPEEDUP, serialSlowdown: SERIAL_SLOWDOWN_2W };
+  const shards = partitionE2eShards(specs, TARGET_HOSTED_SHARD_COUNT, durations, options);
+  assert.equal(shards.length, TARGET_HOSTED_SHARD_COUNT);
+  assert.deepEqual([...shards.flatMap((shard) => shard.files)].sort(), [...specs].sort());
+  const serialShards = shards.filter((shard) => shard.mode === "serial");
+  assert.ok(
+    serialShards.length >= 2,
+    `hosted runs must not put every serial spec on one shard: ${serialShards.map((s) => s.files.length).join(",")}`,
+  );
+});
+
+test("the CLI applies the hosted serial calibration by default on a 4-vCPU runner", () => {
+  const env = { ...process.env };
+  delete env.PAPERCLIP_E2E_PARALLEL_SPEEDUP;
+  delete env.PAPERCLIP_E2E_SERIAL_SLOWDOWN;
+  const fourCpus = "data:text/javascript,import os from 'node:os'; os.availableParallelism = () => 4;";
+  const shards = Array.from({ length: TARGET_HOSTED_SHARD_COUNT }, (_, index) => {
+    const result = spawnSync(
+      process.execPath,
+      ["--import", fourCpus, script, "--shard-index", String(index), "--shard-count", String(TARGET_HOSTED_SHARD_COUNT)],
+      { cwd: repoRoot, encoding: "utf8", env },
+    );
+    assert.equal(result.status, 0, result.stderr);
+    return result.stdout.trim().split(/\s+/).filter(Boolean);
+  });
+  const serialShards = shards.filter((files) => files.some(isSerialE2eSpec));
+  assert.equal(serialShards.length, 2);
+  for (const files of serialShards) assert.ok(files.every(isSerialE2eSpec));
 });
 
 test("16-shard AWS partitioning stays complete, segregated, and balanced under 85s estimated wall-clock", () => {
@@ -444,6 +566,12 @@ test("the active and proposed trusted PR workflows keep a stable aggregate check
     );
     assert.equal(runAggregate(aggregate, true).status, 0);
     assert.equal(runAggregate(aggregate, false).status, 0);
+    if (source === "proposed") {
+      assert.equal(runAggregate(aggregate, true, {}, "merge_group").status, 0);
+      const incompleteMergeGroup = runAggregate(aggregate, false, {}, "merge_group");
+      assert.notEqual(incompleteMergeGroup.status, 0);
+      assert.match(incompleteMergeGroup.stderr, /Merge-group runs require full_ci=true scope/);
+    }
     for (const result of ["failure", "cancelled", "skipped"]) {
       assert.notEqual(runAggregate(aggregate, true, { e2e_shards: result }).status, 0);
       assert.notEqual(runAggregate(aggregate, true, { policy: result }).status, 0);

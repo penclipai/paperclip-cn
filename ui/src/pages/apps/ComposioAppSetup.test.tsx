@@ -1,117 +1,113 @@
 // @vitest-environment jsdom
-
 import { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import { createRoot } from "react-dom/client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { COMPOSIO_SIGN_IN_LINK_MISSING, type ToolConnection } from "@penclipai/shared";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { ToolConnection } from "@penclipai/shared";
 import i18n from "@/i18n";
 import { ComposioAppSetup } from "./ComposioAppSetup";
 
-const setupComposioAppMock = vi.hoisted(() => vi.fn());
-const pushToastMock = vi.hoisted(() => vi.fn());
+const { setup } = vi.hoisted(() => ({ setup: vi.fn() }));
+vi.mock("@/api/tools", () => ({ toolsApi: { setupComposioApp: setup } }));
+vi.mock("@/api/companies-query", () => ({ useAccountIdentity: () => ({ userId: "user", settled: true }) }));
+vi.mock("@/context/ToastContext", () => ({ useToast: () => ({ pushToast: vi.fn() }) }));
+vi.mock("@/lib/router", () => ({
+  Link: ({ to, children }: { to: string; children: React.ReactNode }) => <a href={to}>{children}</a>,
+}));
 
-vi.mock("@/api/tools", () => ({ toolsApi: { setupComposioApp: setupComposioAppMock } }));
-vi.mock("@/api/companies-query", () => ({ useAccountIdentity: () => ({ userId: "user", settled: true, failed: false }) }));
-vi.mock("@/context/ToastContext", () => ({ useToast: () => ({ pushToast: pushToastMock }) }));
-
-function connection(): ToolConnection {
-  return {
-    id: "raw-account-id",
-    companyId: "company",
-    applicationId: "application",
-    name: "Raw Account Ω",
-    uid: "raw-account-id",
-    connectionKind: "managed",
-    connectionPurpose: "tool",
-    ownership: "customer",
-    transport: "mcp_remote",
-    authKind: "oauth",
-    credentialSource: "paperclip_vault",
-    credentialPolicy: "shared",
-    status: "active",
-    transportConfig: {},
-    config: {},
-    credentialSecretRefs: [],
-    healthStatus: "healthy",
-    healthCheckedAt: null,
-    lastError: null,
-    enabled: true,
-    createdByAgentId: null,
-    createdByUserId: null,
-    createdAt: new Date("2026-01-01T00:00:00Z"),
-    updatedAt: new Date("2026-01-01T00:00:00Z"),
-  };
+async function clickButton(container: HTMLElement, label: string) {
+  const button = [...container.querySelectorAll("button")].find(button => button.textContent === label);
+  if (!button) throw new Error(`Could not find the "${label}" button`);
+  await act(async () => button.click());
 }
 
-describe("ComposioAppSetup", () => {
-  let container: HTMLDivElement;
-  let root: Root;
-  let client: QueryClient;
+async function submit(toolkit: string, inspect: (container: HTMLElement) => void | Promise<void>) {
+  const container = document.createElement("div");
+  const root = createRoot(container);
+  const queries = new QueryClient();
+  try {
+    await act(async () => root.render(
+      <QueryClientProvider client={queries}>
+        <ComposioAppSetup name={toolkit === "buffer" ? "Buffer" : "Gmail"} toolkit={toolkit}
+          connections={[{ id: "saved", name: "Composio" } as ToolConnection]} onClose={vi.fn()} onConnectNew={vi.fn()} />
+      </QueryClientProvider>,
+    ));
+    await clickButton(container, "Continue");
+    expect(setup).toHaveBeenLastCalledWith("saved", toolkit, { action: "start" });
+    await inspect(container);
+  } finally {
+    act(() => root.unmount());
+    queries.clear();
+  }
+}
 
+describe("Composio app setup recovery", () => {
   beforeEach(async () => {
     Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
     await i18n.changeLanguage("en");
-    container = document.createElement("div");
-    document.body.append(container);
-    root = createRoot(container);
-    client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   });
-
   afterEach(async () => {
-    await act(async () => { root.unmount(); });
-    client.clear();
-    container.remove();
     await i18n.changeLanguage("en");
-    vi.clearAllMocks();
   });
 
-  function render() {
-    root.render(<QueryClientProvider client={client}><ComposioAppSetup name="Raw App Ω" toolkit="RAW_COMPOSIO_TOOLKIT" connections={[connection()]} onClose={vi.fn()} onBack={vi.fn()} onConnectNew={vi.fn()} /></QueryClientProvider>);
-  }
+  const missingLink = {
+    status: 422,
+    body: { error: "Composio did not return a sign-in link for this app.", details: { code: COMPOSIO_SIGN_IN_LINK_MISSING } },
+  };
 
-  it("updates pending and follow-up actions in place while retaining raw account and app values", async () => {
-    let resolveSetup: (value: { status: "authorization_required"; authorizationUrl: string }) => void;
-    setupComposioAppMock.mockReturnValueOnce(new Promise((resolve) => { resolveSetup = resolve; }));
-    await act(async () => { render(); });
-    expect(document.body.textContent).toContain("Composio account");
-    expect(document.body.textContent).toContain("Raw Account Ω");
-    const continueButton = Array.from(document.querySelectorAll("button")).find(button => button.textContent === "Continue")!;
-    await act(async () => { continueButton.click(); });
-    expect(document.body.textContent).toContain("Checking…");
-
-    await act(async () => { await i18n.changeLanguage("zh-CN"); });
-    expect(document.body.textContent).toContain("Composio 账户");
-    expect(document.body.textContent).toContain("正在检查…");
-    expect(document.body.textContent).toContain("Raw Account Ω");
-
-    await act(async () => { resolveSetup!({ status: "authorization_required", authorizationUrl: "https://composio.example/authorize" }); });
-    expect(document.body.textContent).toContain("请在 Composio 中完成 Raw App Ω 的连接，然后返回此处。");
-    expect(document.body.textContent).toContain("在 Composio 中连接 Raw App Ω");
-    expect(document.body.textContent).toContain("获取新链接");
-    expect(document.body.textContent).toContain("我已完成连接");
+  it("opens the native Buffer connector setup when Composio has no link", async () => {
+    setup.mockRejectedValueOnce(missingLink);
+    await submit("buffer", container => {
+      expect(container.querySelector('[role="alert"]')?.textContent).toContain("custom OAuth app");
+      const link = new URL(container.querySelector("a")!.href);
+      expect(link.pathname).toBe("/apps/connect");
+      expect(link.searchParams.get("source")).toBe("buffer");
+    });
   });
 
-  it("re-renders the app-owned fallback after a locale change while preserving server errors", async () => {
-    setupComposioAppMock.mockRejectedValueOnce({});
-    await act(async () => { render(); });
-    await act(async () => {
-      Array.from(document.querySelectorAll("button")).find(button => button.textContent === "Continue")!.click();
-      await Promise.resolve();
+  it("keeps a valid Buffer sign-in link in the Composio flow", async () => {
+    const authorizationUrl = "https://connect.composio.dev/link/buffer-example";
+    setup.mockResolvedValueOnce({ status: "authorization_required", authorizationUrl });
+    await submit("buffer", container => {
+      expect(container.querySelector('[role="alert"]')).toBeNull();
+      expect(container.querySelector("a")?.href).toBe(authorizationUrl);
     });
-    await vi.waitFor(() => expect(document.body.textContent).toContain("Couldn’t configure this app. Try again."));
+  });
 
-    await act(async () => { await i18n.changeLanguage("zh-CN"); });
-    expect(document.body.textContent).toContain("无法配置此应用，请重试。");
-    expect(document.body.textContent).toContain("Raw Account Ω");
-    expect(setupComposioAppMock).toHaveBeenCalledWith("raw-account-id", "RAW_COMPOSIO_TOOLKIT", { action: "start" });
-
-    setupComposioAppMock.mockRejectedValueOnce(new Error("Raw provider error Ω"));
-    await act(async () => {
-      Array.from(document.querySelectorAll("button")).find(button => button.textContent === "继续")!.click();
-      await Promise.resolve();
+  it("removes the previous sign-in link when Composio cannot issue a replacement", async () => {
+    const authorizationUrl = "https://connect.composio.dev/link/old-buffer";
+    setup.mockResolvedValueOnce({ status: "authorization_required", authorizationUrl })
+      .mockRejectedValueOnce(missingLink);
+    await submit("buffer", async container => {
+      expect(container.querySelector("a")?.href).toBe(authorizationUrl);
+      await clickButton(container, "Get a new link");
+      expect(setup).toHaveBeenLastCalledWith("saved", "buffer", { action: "start" });
+      expect(container.querySelector('[role="status"]')).toBeNull();
+      expect([...container.querySelectorAll("a")].map(link => link.textContent))
+        .toEqual(["Connect directly to Buffer"]);
+      expect([...container.querySelectorAll("button")].map(button => button.textContent)).toContain("Continue");
     });
-    await vi.waitFor(() => expect(document.body.textContent).toContain("Raw provider error Ω"));
-    expect(document.body.textContent).not.toContain("无法配置此应用，请重试。");
+  });
+
+  it("keeps the current sign-in link when the completion check fails", async () => {
+    const authorizationUrl = "https://connect.composio.dev/link/buffer-example";
+    setup.mockResolvedValueOnce({ status: "authorization_required", authorizationUrl })
+      .mockRejectedValueOnce({
+        status: 409,
+        body: { error: "Finish connecting this app in Composio, then check again" },
+      });
+    await submit("buffer", async container => {
+      await clickButton(container, "I’ve connected it");
+      expect(setup).toHaveBeenLastCalledWith("saved", "buffer", { action: "complete" });
+      expect(container.querySelector('[role="alert"]')).not.toBeNull();
+      expect(container.querySelector("a")?.href).toBe(authorizationUrl);
+    });
+  });
+
+  it("links to Composio management for other apps when there is no sign-in link", async () => {
+    setup.mockRejectedValueOnce(missingLink);
+    await submit("gmail", container => {
+      expect(container.querySelector("a")?.href).toBe("https://dashboard.composio.dev/~/org/connect/apps");
+    });
   });
 });

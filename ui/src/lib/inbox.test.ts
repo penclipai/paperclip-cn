@@ -37,7 +37,6 @@ import {
   loadLastInboxTab,
   matchesInboxIssueSearch,
   normalizeInboxIssueColumns,
-  RECENT_ISSUES_LIMIT,
   resolveInboxNestingEnabled,
   resolveIssueWorkspaceName,
   resolveIssueWorkspaceGroup,
@@ -344,12 +343,10 @@ describe("inbox helpers", () => {
 
     expect(getApprovalsForTab(approvals, "mine", "all", "user-1").map((approval) => approval.id)).toEqual([
       "approval-revision",
-      "approval-approved",
       "approval-pending",
     ]);
     expect(getApprovalsForTab(approvals, "recent", "all").map((approval) => approval.id)).toEqual([
       "approval-revision",
-      "approval-approved",
       "approval-pending",
     ]);
     expect(getApprovalsForTab(approvals, "unread", "all").map((approval) => approval.id)).toEqual([
@@ -359,6 +356,16 @@ describe("inbox helpers", () => {
     expect(getApprovalsForTab(approvals, "all", "resolved").map((approval) => approval.id)).toEqual([
       "approval-approved",
     ]);
+  });
+
+  it("keeps resolved approvals behind explicit history, including with old saved defaults", () => {
+    const approvals = [makeApproval("pending"), makeApproval("approved"), makeApproval("rejected")];
+    for (const tab of ["mine", "recent", "unread", "all"] as const) {
+      expect(getApprovalsForTab(approvals, tab, "all", "user-1").map((entry) => entry.status)).toEqual(["pending"]);
+    }
+    expect(getApprovalsForTab(approvals, "all", "resolved").map((entry) => entry.status)).toEqual(["approved", "rejected"]);
+    localStorage.setItem("paperclip:inbox:filters:company-1", JSON.stringify({ allApprovalFilter: "all" }));
+    expect(loadInboxFilterPreferences("company-1").allApprovalFilter).toBe("actionable");
   });
 
   it("surfaces agent-requested actionable approvals in mine", () => {
@@ -687,8 +694,8 @@ describe("inbox helpers", () => {
     expect(shouldShowCompanyAlerts("all")).toBe(true);
   });
 
-  it("limits recent touched issues before unread badge counting", () => {
-    const issues = Array.from({ length: RECENT_ISSUES_LIMIT + 5 }, (_, index) => {
+  it("keeps all loaded touched issues available for unread badge counting", () => {
+    const issues = Array.from({ length: 215 }, (_, index) => {
       const issue = makeIssue(String(index + 1), index < 3);
       issue.lastActivityAt = new Date(Date.UTC(2026, 2, 31, 0, 0, 0, 0) - index * 60_000);
       return issue;
@@ -696,8 +703,21 @@ describe("inbox helpers", () => {
 
     const recentIssues = getRecentTouchedIssues(issues);
 
-    expect(recentIssues).toHaveLength(RECENT_ISSUES_LIMIT);
+    expect(recentIssues).toHaveLength(215);
     expect(getUnreadTouchedIssues(recentIssues).map((issue) => issue.id)).toEqual(["1", "2", "3"]);
+  });
+
+  it("keeps every loaded page in all personal task views", () => {
+    const issues = Array.from({ length: 215 }, (_, index) => {
+      const issue = makeIssue(String(index), false);
+      issue.lastActivityAt = new Date(Date.UTC(2026, 2, 31) - index * 60_000);
+      return issue;
+    }).reverse();
+
+    const everything = getRecentTouchedIssues(issues);
+    expect(everything).toHaveLength(215);
+    expect(everything[0]?.id).toBe("0");
+    expect(everything.at(-1)?.id).toBe("214");
   });
 
   it("matches workspace names when inbox issue search includes workspace labels", () => {
@@ -979,6 +999,7 @@ describe("inbox helpers", () => {
         statuses: ["todo"],
         priorities: ["high"],
         assignees: ["agent-1"],
+        participantAgentId: null,
         creators: ["user:user-1"],
         labels: ["label-1"],
         projects: ["project-1"],
@@ -997,6 +1018,7 @@ describe("inbox helpers", () => {
         statuses: ["done"],
         priorities: [],
         assignees: [],
+        participantAgentId: null,
         creators: [],
         labels: [],
         projects: [],
@@ -1015,6 +1037,7 @@ describe("inbox helpers", () => {
         statuses: ["todo"],
         priorities: ["high"],
         assignees: ["agent-1"],
+        participantAgentId: null,
         creators: ["user:user-1"],
         labels: ["label-1"],
         projects: ["project-1"],
@@ -1035,6 +1058,7 @@ describe("inbox helpers", () => {
         statuses: ["done"],
         priorities: [],
         assignees: [],
+        participantAgentId: null,
         creators: [],
         labels: [],
         projects: [],
@@ -1069,11 +1093,12 @@ describe("inbox helpers", () => {
 
     expect(loadInboxFilterPreferences("company-1")).toEqual({
       allCategoryFilter: "everything",
-      allApprovalFilter: "all",
+      allApprovalFilter: "actionable",
       issueFilters: {
         statuses: ["todo"],
         priorities: [],
         assignees: ["agent-1"],
+        participantAgentId: null,
         creators: ["user:user-1"],
         labels: [],
         projects: ["project-1"],

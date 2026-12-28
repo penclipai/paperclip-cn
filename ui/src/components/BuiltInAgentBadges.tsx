@@ -31,10 +31,7 @@ export function BuiltInLifecycleChip({
       )}
       title={
         isPendingApproval
-          ? t("builtInAgents.lifecycle.pendingApprovalTooltip", {
-              defaultValue:
-                "Waiting on board hire approval before the feature can run",
-            })
+          ? "Waiting on hire approval before the feature can run"
           : t("builtInAgents.lifecycle.needsSetupTooltip", {
               defaultValue:
                 "Needs adapter/model setup before the feature can run",

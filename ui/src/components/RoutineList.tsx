@@ -67,6 +67,8 @@ type RoutineRowProps<TRoutine extends RoutineListRowItem> = {
   runningRoutineId: string | null;
   statusMutationRoutineId: string | null;
   href: string;
+  /** Where the menu's configure action leads; defaults to `href`. */
+  configureHref?: string;
   configureLabel?: string;
   managedByLabel?: string | null;
   secondaryDetails?: ReactNode;
@@ -99,7 +101,8 @@ function useRoutineRowParts<TRoutine extends RoutineListRowItem>({
   runningRoutineId,
   statusMutationRoutineId,
   href,
-  configureLabel,
+  configureHref,
+  configureLabel = "Edit",
   managedByLabel,
   secondaryDetails,
   runNowButton = false,
@@ -187,7 +190,7 @@ function useRoutineRowParts<TRoutine extends RoutineListRowItem>({
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end">
             <DropdownMenuItem asChild>
-              <Link to={href}>{configureText}</Link>
+              <Link to={configureHref ?? href}>{configureLabel}</Link>
             </DropdownMenuItem>
             <DropdownMenuItem
               disabled={runDisabled}

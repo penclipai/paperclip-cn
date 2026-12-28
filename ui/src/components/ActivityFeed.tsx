@@ -6,6 +6,8 @@ import { useTranslation } from "react-i18next";
 import { useVisibilityRefetchInterval } from "@/lib/polling";
 import { usePublishSharedQueryData, useSharedPollingQuery } from "../hooks/useSharedPolling";
 import type { ActivityEvent, Agent } from "@penclipai/shared";
+import { companyUserDirectoryQueryOptions } from "../lib/companyUserDirectoryQuery";
+import { buildCompanyUserLabelMap } from "../lib/company-members";
 import { activityApi } from "../api/activity";
 import { agentsApi } from "../api/agents";
 import { issuesApi } from "../api/issues";
@@ -246,11 +248,13 @@ const LOAD_MORE_COUNT = 30;
 
 function CollapsedFeedGroup({
   group,
+  userLabels,
   agentMap,
   entityNameMap,
   entityTitleMap,
 }: {
   group: CollapsedGroup;
+  userLabels: ReadonlyMap<string, string>;
   agentMap: Map<string, Agent>;
   entityNameMap: Map<string, string>;
   entityTitleMap: Map<string, string>;
@@ -260,9 +264,10 @@ function CollapsedFeedGroup({
   const actor = group.latestEvent.actorType === "agent"
     ? agentMap.get(group.latestEvent.actorId)
     : null;
-  const actorName = actor?.name
+  const multipleActors = group.events.some((event) => event.actorType !== group.latestEvent.actorType || event.actorId !== group.latestEvent.actorId);
+  const actorName = multipleActors ? t("Multiple contributors", { defaultValue: "Multiple contributors" }) : actor?.name
     ?? (group.latestEvent.actorType === "system" ? t("System", { defaultValue: "System" })
-      : group.latestEvent.actorType === "user" ? t("Board", { defaultValue: "Board" })
+      : group.latestEvent.actorType === "user" ? userLabels.get(group.latestEvent.actorId) ?? t("User", { defaultValue: "User" })
       : t("Unknown", { defaultValue: "Unknown" }));
   const entityName = entityNameMap.get(`${group.entityType}:${group.entityId}`);
 
@@ -282,7 +287,7 @@ function CollapsedFeedGroup({
           ? <ChevronDown className="h-3 w-3 shrink-0 text-muted-foreground" />
           : <ChevronRight className="h-3 w-3 shrink-0 text-muted-foreground" />
         }
-        {group.latestEvent.actorType === "agent"
+        {!multipleActors && group.latestEvent.actorType === "agent"
           ? <AgentAvatar agent={actor} size={16} className="h-3.5 w-3.5 shrink-0 text-muted-foreground"/>
           : group.latestEvent.actorType === "user"
             ? <User className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
@@ -305,6 +310,7 @@ function CollapsedFeedGroup({
             <FeedCard
               key={evt.id}
               event={evt}
+              userLabels={userLabels}
               agentMap={agentMap}
               entityNameMap={entityNameMap}
               entityTitleMap={entityTitleMap}
@@ -365,6 +371,13 @@ export function ActivityFeed({ className }: ActivityFeedProps) {
     refetchInterval: sharedActivity.refetchInterval,
   });
   usePublishSharedQueryData(sharedActivity, activity, activityUpdatedAt);
+
+  const { data: directory } = useQuery(
+    companyUserDirectoryQueryOptions(selectedCompanyId, {
+      enabled: !!activity?.some((event) => event.actorType === "user"),
+    }),
+  );
+  const userLabels = useMemo(() => buildCompanyUserLabelMap(directory?.users), [directory]);
 
   // Fetch agents for name resolution + empty state
   const { data: agents } = useQuery({
@@ -502,6 +515,7 @@ export function ActivityFeed({ className }: ActivityFeedProps) {
           <div className={animClass}>
             <CollapsedFeedGroup
               group={item}
+              userLabels={userLabels}
               agentMap={agentMap}
               entityNameMap={entityNameMap}
               entityTitleMap={entityTitleMap}
@@ -523,6 +537,7 @@ export function ActivityFeed({ className }: ActivityFeedProps) {
           <div className={animClass || undefined}>
             <FeedCard
               event={evt}
+              userLabels={userLabels}
               agentMap={agentMap}
               entityNameMap={entityNameMap}
               entityTitleMap={entityTitleMap}
@@ -540,6 +555,7 @@ export function ActivityFeed({ className }: ActivityFeedProps) {
         <div className={animClass || undefined}>
           <FeedCard
             event={evt}
+            userLabels={userLabels}
             agentMap={agentMap}
             entityNameMap={entityNameMap}
             entityTitleMap={entityTitleMap}

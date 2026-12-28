@@ -11,6 +11,7 @@ import {
 } from "@/lib/issue-output";
 import { OutputPrimaryCard } from "./OutputPrimaryCard";
 import { OutputRow } from "./OutputRow";
+import { withArtifactThumbnailSize } from "@/components/artifacts/thumbnail-url";
 import { cn, relativeTime } from "@/lib/utils";
 
 interface IssueOutputSectionProps {
@@ -59,10 +60,11 @@ function OutputMediaPreview({
         />
       ) : (
         <img
-          src={meta.contentPath}
+          src={withArtifactThumbnailSize(meta.contentPath, 256) ?? meta.contentPath}
           alt={filename}
           className="h-full w-full object-cover"
           loading="lazy"
+          decoding="async"
         />
       )}
       <div className="absolute inset-x-0 bottom-0 bg-black/65 px-2 py-1.5 text-left">
@@ -129,10 +131,8 @@ export function IssueOutputSection({ workProducts, resolveCreatorName, onMediaCl
     <section className="space-y-3" aria-label={t("issueOutput.ariaLabel", { defaultValue: "Issue outputs" })}>
       <div className="flex items-center gap-2">
         <Play className="h-3.5 w-3.5 text-muted-foreground" aria-hidden="true" />
-        <h3 className="text-sm font-medium text-muted-foreground">
-          {t("issueOutput.title", { defaultValue: "Output" })}
-        </h3>
-        <span className="text-xs text-muted-foreground">{count}</span>
+        <h3 className="text-sm font-medium text-muted-foreground">{t("issueOutput.title", { defaultValue: "Output" })}</h3>
+        <span className="count-badge text-xs text-muted-foreground">{count}</span>
       </div>
 
       {/* Stable anchor target so company Artifacts cards can deep-link to a
@@ -147,7 +147,7 @@ export function IssueOutputSection({ workProducts, resolveCreatorName, onMediaCl
             {t("issueOutput.alsoProduced", { defaultValue: "Also produced" })}
           </p>
           {mediaRest.length > 0 ? (
-            <div className="grid grid-cols-4 gap-2">
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
               {mediaRest.map((item) => (
                 <div key={item.id} id={`work-product-${item.id}`} className="scroll-mt-20">
                   <OutputMediaPreview

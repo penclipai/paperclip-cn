@@ -1,5 +1,6 @@
 import { translateInstant } from "@/i18n";
 import { useTranslation } from "react-i18next";
+import { uiRefresh } from "@/lib/ui-refresh";
 import { useRef, useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { GOAL_STATUSES, GOAL_LEVELS } from "@penclipai/shared";
@@ -7,6 +8,7 @@ import { useDialog } from "../context/DialogContext";
 import { useCompany } from "../context/CompanyContext";
 import { goalsApi } from "../api/goals";
 import { assetsApi } from "../api/assets";
+import { companyGoalsQuery } from "../lib/company-goals-query";
 import { queryKeys } from "../lib/queryKeys";
 import {
   Dialog,
@@ -20,12 +22,13 @@ import {
 } from "@/components/ui/popover";
 import {
   Maximize2,
+  X,
   Minimize2,
   Target,
   Layers,
 } from "lucide-react";
 import { cn } from "../lib/utils";
-import { MarkdownEditor, type MarkdownEditorRef } from "./MarkdownEditor";
+import { LazyMarkdownEditor as MarkdownEditor, type MarkdownEditorRef } from "./LazyMarkdownEditor";
 import { StatusBadge } from "./StatusBadge";
 
 const levelLabels: Record<string, string> = {
@@ -56,8 +59,7 @@ export function NewGoalDialog() {
   const appliedParentId = parentId || newGoalDefaults.parentId || "";
 
   const { data: goals } = useQuery({
-    queryKey: queryKeys.goals.list(selectedCompanyId!),
-    queryFn: () => goalsApi.list(selectedCompanyId!),
+    ...companyGoalsQuery(selectedCompanyId!),
     enabled: !!selectedCompanyId && newGoalOpen,
   });
 
@@ -138,6 +140,7 @@ export function NewGoalDialog() {
               variant="ghost"
               size="icon-xs"
               className="text-muted-foreground"
+              aria-label={uiRefresh ? (expanded ? "Restore dialog" : "Expand dialog") : undefined}
               onClick={() => setExpanded(!expanded)}
             >
               {expanded ? <Minimize2 className="h-3.5 w-3.5" /> : <Maximize2 className="h-3.5 w-3.5" />}
@@ -146,9 +149,10 @@ export function NewGoalDialog() {
               variant="ghost"
               size="icon-xs"
               className="text-muted-foreground"
+              aria-label={uiRefresh ? "Close" : undefined}
               onClick={() => { reset(); closeNewGoal(); }}
             >
-              <span className="text-lg leading-none">&times;</span>
+              {uiRefresh ? <X className="h-3.5 w-3.5" /> : <span className="text-lg leading-none">&times;</span>}
             </Button>
           </div>
         </div>

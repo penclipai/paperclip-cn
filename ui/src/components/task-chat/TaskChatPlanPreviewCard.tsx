@@ -2,6 +2,8 @@ import type { IssueDocument } from "@penclipai/shared";
 import { FileText, Lightbulb, Maximize2 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { SidebarDocumentLink } from "@/components/SidebarDocumentLink";
+import { ArtifactRow, subjectFromIssueDocument } from "@/components/artifacts/v1";
+import { useArtifactsV1Enabled } from "@/hooks/useArtifactsV1Enabled";
 import { buildDocumentAnnotationHash } from "@/lib/document-annotation-hash";
 import { useCoordinatorPresentation } from "@/components/coordinator/CoordinatorPresentation";
 import { useTaskChatShimmer } from "./TaskChatShimmer";
@@ -107,9 +109,8 @@ export function TaskChatPlanPreviewCard({
 }: TaskChatPlanPreviewCardProps) {
   useTranslation();
   const coordinator = useCoordinatorPresentation();
-  const shimmer = useTaskChatShimmer(
-    source.kind === "live" ? source.activity.id : "saved-plan",
-  );
+  const { enabled: artifactsV1 } = useArtifactsV1Enabled();
+  const shimmer = useTaskChatShimmer(source.kind === "live" ? source.activity.id : "saved-plan");
   const revision = planRevision(source);
   const content =
     source.kind === "saved" && source.document
@@ -123,70 +124,34 @@ export function TaskChatPlanPreviewCard({
           }
         : livePlanContent(source.activity);
   const live = source.kind === "live";
+  const document = source.kind === "saved" ? source.document : null;
+  const sidebarHref = href === "#document-plan" && document
+    ? `/issues/${document.issueId}${buildDocumentAnnotationHash({ documentKey: document.key,
+      revisionId: document.latestRevisionId ?? undefined, threadId: null, commentId: null })}`
+    : href;
+  const rowHref = coordinator ? sidebarHref : href;
+  if (artifactsV1 && source.kind === "saved" && rowHref) {
+    const base = document ? subjectFromIssueDocument(document) : { kind: "document" as const, title: content.title, isTaskDocument: true };
+    const subject = { ...base, title: content.title === "Plan" ? base.title : content.title, filename: null };
+    const rowLabel = `Open ${subject.title}${revision == null ? "" : ` revision ${revision}`}${coordinator ? " in task sidebar" : ""}`;
+    const controlProps = coordinator
+      ? { "aria-label": ariaLabel ?? rowLabel, "data-sidebar-document-link": "" }
+      : { "aria-label": ariaLabel ?? rowLabel, "data-plan-expand": "" };
+    return <ArtifactRow subject={subject} {...(rowHref.startsWith("/") ? { to: rowHref } : { href: rowHref })} controlProps={controlProps} testId={testId} className={className} />;
+  }
   if (coordinator) {
-    const document = source.kind === "saved" ? source.document : null;
-    const targetHref =
-      href === "#document-plan" && document
-        ? `/issues/${document.issueId}${buildDocumentAnnotationHash({
-            documentKey: document.key,
-            revisionId: document.latestRevisionId ?? undefined,
-            threadId: null,
-            commentId: null,
-          })}`
-        : href;
-    const compactClassName = cn(
-      "inline-flex max-w-full items-center gap-2 rounded-lg border border-border bg-muted/25 px-3 py-2.5 text-sm text-muted-foreground",
-      targetHref &&
-        "transition-colors hover:bg-muted/40 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-      className,
-    );
-    const compactBody = (
-      <>
-        <FileText className="size-4 shrink-0" aria-hidden />
-        <span className="shrink-0">{live ? "Writing" : "Open"}</span>{" "}
-        <span
-          className={cn(
-            "min-w-0 truncate text-foreground",
-            targetHref && "underline underline-offset-4",
-            live && shimmer && "shimmer-text shimmer-text-muted",
-          )}
-        >
-          {content.title}
-        </span>
-        {targetHref ? (
-          <span className="hidden shrink-0 sm:inline">
-            {translateInstant("taskChat.plan.inSidebar")}
-          </span>
-        ) : null}
-      </>
-    );
-    return targetHref ? (
-      <SidebarDocumentLink
-        href={targetHref}
-        testId={testId}
-        ariaLabel={
-          ariaLabel ??
-          `Open ${content.title}${revision == null ? "" : ` revision ${revision}`} in task sidebar`
-        }
-        className={className}
-      >
-        <span className="shrink-0">{translateInstant("taskChat.open")}</span>{" "}
-        <span className="min-w-0 truncate text-foreground underline underline-offset-4">
-          {content.title}
-        </span>
-        <span className="hidden shrink-0 sm:inline">
-          {translateInstant("taskChat.plan.inSidebar")}
-        </span>
-      </SidebarDocumentLink>
-    ) : (
-      <section
-        data-testid={testId}
-        aria-label={ariaLabel ?? translateInstant("taskChat.plan.writing")}
-        className={compactClassName}
-      >
-        {compactBody}
-      </section>
-    );
+    const targetHref = sidebarHref;
+    const compactClassName = cn("inline-flex max-w-full items-center gap-2 rounded-lg border border-border bg-muted/25 px-3 py-2.5 text-sm text-muted-foreground",
+      targetHref && "transition-colors hover:bg-muted/40 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring", className);
+    const compactBody = <><FileText className="size-4 shrink-0" aria-hidden /><span className="shrink-0">{live ? "Writing" : "Open"}</span>{" "}
+      <span className={cn("min-w-0 truncate text-foreground", targetHref && "underline underline-offset-4", live && shimmer && "shimmer-text shimmer-text-muted")}>{content.title}</span>
+      {targetHref ? <span className="hidden shrink-0 sm:inline">{" "}in the sidebar</span> : null}</>;
+    return targetHref ? <SidebarDocumentLink href={targetHref} testId={testId}
+      ariaLabel={ariaLabel ?? `Open ${content.title}${revision == null ? "" : ` revision ${revision}`} in task sidebar`} className={className}>
+      <span className="shrink-0">{translateInstant("taskChat.open")}</span>{" "}<span className="min-w-0 truncate text-foreground underline underline-offset-4">{content.title}</span>
+      <span className="hidden shrink-0 sm:inline">{" "}in the sidebar</span>
+    </SidebarDocumentLink>
+      : <section data-testid={testId} aria-label={ariaLabel ?? translateInstant("taskChat.plan.writing")} className={compactClassName}>{compactBody}</section>;
   }
   const headerDetail = revision == null ? null : `rev ${revision}`;
   const body = (

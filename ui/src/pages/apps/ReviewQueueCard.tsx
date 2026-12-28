@@ -25,6 +25,7 @@ import { DecisionCardFooter } from "@/components/DecisionCardFooter";
 import { NeedsYouPanel, NeedsYouPanelNote, NeedsYouPanelRow } from "@/components/coordinator/NeedsYouCardKit";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { AppLogo } from "./AppLogo";
+import { usePendingToolActionRequestsQuery } from "./useReviewCount";
 
 /**
  * "Ask first" review queue (M1b float / M9 card, PAP-10859).
@@ -58,12 +59,7 @@ export function ReviewQueueCard({
   void resolvedHeading;
   const { selectedCompanyId } = useCompany();
 
-  const query = useQuery({
-    queryKey: queryKeys.tools.actionRequests(selectedCompanyId ?? "__none__", "pending"),
-    queryFn: () => toolsApi.listActionRequests(selectedCompanyId!, "pending"),
-    enabled: !!selectedCompanyId,
-    refetchInterval: 20_000,
-  });
+  const query = usePendingToolActionRequestsQuery(selectedCompanyId);
   const view = useQueryView(query);
 
   const items = useMemo(() => {

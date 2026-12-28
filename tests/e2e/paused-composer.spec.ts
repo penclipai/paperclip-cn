@@ -127,8 +127,11 @@ for (const classic of [false, true]) {
         title: "Review the paused composer", status: "backlog", assigneeAgentId: agent.id,
       } }));
       await page.goto(`/${company.issuePrefix}/issues/${task.identifier}`);
-      const editor = (classic ? page.getByTestId("issue-chat-composer") : page).getByRole("textbox", { name: "Editable markdown" });
-      await editor.fill("Keep this draft until I resume.");
+      const editor = (classic ? page.getByTestId("issue-chat-composer") : page).getByRole("textbox", { name: /editable markdown/i });
+      await expect(editor).toHaveAttribute("contenteditable", "true");
+      const draft = "Keep this draft until I resume.";
+      await editor.fill(draft);
+      await expect(editor).toHaveText(draft);
       await pauseTask(page);
       const takeover = page.getByTestId("paused-composer-takeover");
       await expect(takeover).toBeVisible();
@@ -149,9 +152,9 @@ for (const classic of [false, true]) {
       const dialog = page.getByRole("dialog");
       await dialog.getByRole("button", { name: "Resume work", exact: true }).click();
       await expect(takeover).toHaveCount(0);
-      await expect(editor).toHaveText("Keep this draft until I resume.");
+      await expect(editor).toHaveText(draft);
       await page.getByRole("button", { name: "Send", exact: true }).click();
-      await expect.poll(async () => (await json(await request.get(`/api/issues/${task.id}/comments`))).map((comment: { body: string }) => comment.body)).toEqual(["Keep this draft until I resume."]);
+      await expect.poll(async () => (await json(await request.get(`/api/issues/${task.id}/comments`))).map((comment: { body: string }) => comment.body)).toEqual([draft]);
 
       // Ancestor pause is effective even when this child was created after it.
       await pauseTask(page);

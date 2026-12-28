@@ -1,8 +1,9 @@
 import { useState, useRef, useEffect, useCallback, useId } from "react";
 import { useTranslation } from "react-i18next";
+import { ANALYTICS_MASK_CLASS, ANALYTICS_WORK_CONTENT_CLASS } from "@/lib/analytics/privacy";
 import { cn } from "../lib/utils";
 import { MarkdownBody, type MarkdownExternalReferenceMap } from "./MarkdownBody";
-import { MarkdownEditor, type MarkdownEditorRef, type MentionOption } from "./MarkdownEditor";
+import { LazyMarkdownEditor, type MarkdownEditorRef, type MentionOption } from "./LazyMarkdownEditor";
 import { ApiError } from "../api/client";
 import { autosaveLabel, useDurableAutosave } from "../hooks/useDurableAutosave";
 import { useDraftOwner } from "../hooks/useDraftOwner";
@@ -13,6 +14,8 @@ import { FoldCurtain } from "./FoldCurtain";
 
 interface InlineEditorProps {
   value: string;
+  /** Session replay treatment of the rendered markdown (see `MarkdownBody`). Editing always masks. */
+  replayContent?: "customer" | "work";
   onSave: (value: string) => void | Promise<unknown>;
   as?: "h1" | "h2" | "p" | "span";
   className?: string;
@@ -100,6 +103,7 @@ function OwnedInlineEditor({
   draftKey,
   readCurrentValue,
   draftOwner,
+  replayContent,
 }: InlineEditorProps & { draftOwner: string | undefined }) {
   const { t } = useTranslation();
   const [editing, setEditing] = useState(false);
@@ -129,7 +133,17 @@ function OwnedInlineEditor({
   const pendingFocusFrameRef = useRef<number | null>(null);
   const justEnteredEditRef = useRef(multiline && defaultEditing);
   const hasBeenFocusedRef = useRef(false);
-  const saveInFlightRef = useRef(0);
+  const autosave = useDurableAutosave<string>({
+    sourceId: `inline-editor:${useId()}`,
+    targetKey: draftKey ?? undefined,
+    save: async (next) => {
+      await onSave(next);
+    },
+  });
+  const { markDirty, clearDirty, reset, run: runAutosave } = autosave;
+  // Unsaved edits are stored with the value they were based on, so a restored
+  // edit never silently overwrites a newer server value, and per signed-in
+  // account, so another account in this browser never sees or saves them.
   const storageKey = draftKey && draftOwner !== undefined ? `paperclip:inline-draft:v2:${draftOwner}:${draftKey}` : null;
   const clearStoredDraft = useCallback(() => {
     if (!storageKey) return;
@@ -139,56 +153,44 @@ function OwnedInlineEditor({
       // Unavailable storage holds nothing to clear.
     }
   }, [storageKey]);
-  const clearStoredDraftIfMatches = useCallback((savedDraft: string) => {
-    if (!storageKey) return;
-    const stored = loadStructuredDraft<StoredInlineDraft | null>(storageKey, null);
-    if (typeof stored?.draft === "string" && stored.draft.trim() === savedDraft.trim()) clearStoredDraft();
-  }, [clearStoredDraft, storageKey]);
-  const autosave = useDurableAutosave<string>({
-    sourceId: `inline-editor:${useId()}`,
-    targetKey: draftKey ?? undefined,
-    save: async (next) => {
-      saveInFlightRef.current += 1;
-      try {
-        await onSave(next);
-        // This is the only success path that knows the server write landed.
-        // It also runs for deferred retries after `run` first returned waiting.
-        clearStoredDraftIfMatches(next);
-      } finally {
-        saveInFlightRef.current -= 1;
-      }
-    },
-  });
-  const { markDirty, clearDirty, reset, run: runAutosave } = autosave;
-  const runInlineAutosave = useCallback(async (next: string) => {
+
+  const runInlineAutosave = useCallback((next: string) => {
     const restored = restoredBaseRef.current;
     const readCurrent = readCurrentValueRef.current;
-    const result = await runAutosave(next, {
-      beforeSave: restored && restored.draft.trim() === next && readCurrent ? async () => {
+    if (!restored || restored.draft.trim() !== next || !readCurrent) return runAutosave(next);
+    let alreadySaved = false;
+    return runAutosave(next, {
+      beforeSave: async () => {
         const current = await readCurrent();
-        if (current !== restored.base && current.trim() !== next) {
+        alreadySaved = current.trim() === next;
+        if (!alreadySaved && current !== restored.base) {
           throw new ApiError("This changed since you loaded it. Your draft is kept for review.", 409, {});
         }
-      } : undefined,
+      },
+      save: async () => {
+        if (!alreadySaved) await onSave(next);
+        else if (restoredBaseRef.current === restored) clearStoredDraft();
+      },
     });
-    return result;
-  }, [runAutosave]);
+  }, [clearStoredDraft, onSave, runAutosave]);
   const autosaveState = autosave.status;
   const autosaveStateRef = useRef(autosaveState);
   autosaveStateRef.current = autosaveState;
 
-  // Unsaved edits are stored with the value they were based on, so a restored
-  // edit never silently overwrites a newer server value, and per signed-in
-  // account, so another account in this browser never sees or saves them.
+  // Any path that lands the edit (blur, autosave, a resend after an outage)
+  // updates `value`; the stored copy is then no longer needed.
+  useEffect(() => {
+    if (!storageKey) return;
+    const stored = loadStructuredDraft<StoredInlineDraft | null>(storageKey, null);
+    if (stored && typeof stored.draft === "string" && stored.draft.trim() === value.trim()) clearStoredDraft();
+  }, [clearStoredDraft, storageKey, value]);
 
   const changeDraft = useCallback((next: string) => {
     restoredBaseRef.current = null;
     setDraft(next);
     if (draftOwner === undefined) unownedDraft.current = { version: 1, draft: next, base: value };
     if (!storageKey) return;
-    // A parent can optimistically reflect an in-flight write. Do not mistake
-    // that value equality for a server acknowledgement.
-    if (next.trim() === value.trim() && saveInFlightRef.current === 0) clearStoredDraft();
+    if (next.trim() === value.trim()) clearStoredDraft();
     else saveStructuredDraft(storageKey, { version: 1, draft: next, base: value } satisfies StoredInlineDraft);
   }, [clearStoredDraft, draftOwner, storageKey, value]);
 
@@ -308,7 +310,9 @@ function OwnedInlineEditor({
   // A single-line edit that waited for the connection closes once it saves.
   useEffect(() => {
     if (multiline || !editing || autosaveState !== "saved") return;
-    if (document.activeElement === inputRef.current) return;
+    const restoredAndUntouched = restoredBaseRef.current !== null;
+    if (document.activeElement === inputRef.current && !restoredAndUntouched) return;
+    restoredBaseRef.current = null;
     setEditing(false);
   }, [autosaveState, editing, multiline]);
 
@@ -321,7 +325,7 @@ function OwnedInlineEditor({
       : Boolean(valueToSave && valueChanged);
     if (!shouldSave) {
       setDraft(value);
-      if (draftKey && saveInFlightRef.current === 0) clearStoredDraft();
+      if (draftKey) clearStoredDraft();
       if (!multiline) setEditing(false);
       return;
     }
@@ -333,7 +337,7 @@ function OwnedInlineEditor({
   /** Multiline blur/submit: show autosave indicator when persisting */
   const finalizeMultilineBlurOrSubmit = useCallback(() => {
     const trimmed = draft.trim();
-    if ((trimmed === value || (!trimmed && !nullable)) && saveInFlightRef.current === 0) {
+    if (trimmed === value || (!trimmed && !nullable)) {
       reset();
     }
     void commit();
@@ -448,6 +452,7 @@ function OwnedInlineEditor({
               <MarkdownBody
                 className={cn("paperclip-edit-in-place-content", className)}
                 externalReferences={externalReferences}
+                replayContent={replayContent}
               >
                 {renderedPreviewValue}
               </MarkdownBody>
@@ -456,6 +461,7 @@ function OwnedInlineEditor({
             <MarkdownBody
               className={cn("paperclip-edit-in-place-content", className)}
               externalReferences={externalReferences}
+              replayContent={replayContent}
             >
               {renderedPreviewValue}
             </MarkdownBody>
@@ -489,7 +495,7 @@ function OwnedInlineEditor({
         }}
         onKeyDown={handleKeyDown}
       >
-        <MarkdownEditor
+        <LazyMarkdownEditor
           ref={markdownRef}
           value={draft}
           onChange={changeDraft}
@@ -547,7 +553,7 @@ function OwnedInlineEditor({
     );
     return fitContent ? (
       <span className="inline-editor-fit">
-        <span aria-hidden className={cn("invisible whitespace-pre", pad, className)}>{draft || " "}</span>
+        <span aria-hidden className={cn("invisible whitespace-pre", pad, ANALYTICS_MASK_CLASS, className)}>{draft || " "}</span>
         {editor}
       </span>
     ) : editor;
@@ -556,6 +562,13 @@ function OwnedInlineEditor({
   // Use div instead of Tag when rendering markdown to avoid invalid nesting
   // (e.g. <p> cannot contain the <div>/<p> elements that markdown produces)
   const DisplayTag = value && multiline ? "div" : Tag;
+  const singleLineReplayClass = !value
+    ? undefined
+    : replayContent === "work"
+      ? ANALYTICS_WORK_CONTENT_CLASS
+      : replayContent === "customer"
+        ? ANALYTICS_MASK_CLASS
+        : undefined;
 
   return (
     <>
@@ -564,6 +577,7 @@ function OwnedInlineEditor({
         "cursor-pointer rounded hover:bg-accent/50 transition-colors overflow-hidden",
         pad,
         !value && "text-muted-foreground italic",
+        singleLineReplayClass,
         className,
       )}
       onClick={() => setEditing(true)}

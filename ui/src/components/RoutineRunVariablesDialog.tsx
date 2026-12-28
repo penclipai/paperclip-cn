@@ -1,3 +1,4 @@
+import { uiStyle } from "@/lib/ui-refresh";
 import { useWorkspaceIsolationControls } from "@/hooks/useWorkspaceIsolationControls";
 import { AgentAvatar } from "@/components/AgentAvatar";
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -54,8 +55,7 @@ function buildInitialRunSelection(input: {
 
 function defaultProjectWorkspaceIdForProject(project: Project | null | undefined) {
   if (!project) return null;
-  return project.executionWorkspacePolicy?.defaultProjectWorkspaceId
-    ?? project.workspaces?.find((workspace) => workspace.isPrimary)?.id
+  return project.workspaces?.find((workspace) => workspace.isPrimary)?.id
     ?? project.workspaces?.[0]?.id
     ?? null;
 }
@@ -371,7 +371,7 @@ export function RoutineRunVariablesDialog({
                 noneLabel={t("routineRun.selectAgent", { defaultValue: "Select an agent" })}
                 searchPlaceholder={t("routineRun.searchAgents", { defaultValue: "Search agents..." })}
                 emptyMessage={t("routineRun.noAgentsFound", { defaultValue: "No agents found." })}
-                disablePortal
+                modal
                 openOnFocus={false}
                 onChange={(assigneeAgentId) => {
                   if (assigneeAgentId) trackRecentAssignee(assigneeAgentId);
@@ -413,7 +413,7 @@ export function RoutineRunVariablesDialog({
                 noneLabel={t("No project", { defaultValue: "No project" })}
                 searchPlaceholder={t("Search projects...", { defaultValue: "Search projects..." })}
                 emptyMessage={t("No projects found.", { defaultValue: "No projects found." })}
-                disablePortal
+                modal
                 openOnFocus={false}
                 onChange={(projectId) => {
                   const project = projects.find((entry) => entry.id === projectId) ?? null;
@@ -544,16 +544,14 @@ export function RoutineRunVariablesDialog({
           className="shrink-0 border-t border-border/60 bg-background px-6 pb-(--sz-calc-19) pt-4"
         >
           {!selection.assigneeAgentId ? (
-            <p className="mr-auto text-xs text-amber-600">
-              {t("routineRun.defaultAgentRequired", { defaultValue: "Default agent required for this run." })}
-            </p>
+            <p className={uiStyle("mr-auto text-xs text-amber-600", "mr-auto text-xs text-warning")}>{t("routineRun.defaultAgentRequired", { defaultValue: "Default agent required for this run." })}</p>
           ) : missingRequired.length > 0 ? (
-            <p className="mr-auto text-xs text-amber-600">
-              {t("routineRun.missingRequired", { defaultValue: "Missing: {{fields}}", fields: missingRequired.join(", ") })}
+            <p className={uiStyle("mr-auto text-xs text-amber-600", "mr-auto text-xs text-warning")}>
+              Missing: {missingRequired.join(", ")}
             </p>
           ) : workspaceSelectionEnabled && !workspaceConfigValid ? (
-            <p className="mr-auto text-xs text-amber-600">
-              {t("routineRun.chooseWorkspaceBeforeRunning", { defaultValue: "Choose an existing workspace before running." })}
+            <p className={uiStyle("mr-auto text-xs text-amber-600", "mr-auto text-xs text-warning")}>
+              Choose an existing workspace before running.
             </p>
           ) : (
             <span className="mr-auto" />

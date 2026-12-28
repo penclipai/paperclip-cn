@@ -1,3 +1,4 @@
+import { uiStyle } from "@/lib/ui-refresh";
 import type { SecretStatus, UserSecretCoverageSummary } from "@penclipai/shared";
 import { UserRound } from "lucide-react";
 import { useTranslation } from "react-i18next";
@@ -37,7 +38,7 @@ export function UserSecretChip({ className, label }: { className?: string; label
 export function secretStatusTone(status: SecretStatus): string {
   switch (status) {
     case "active":
-      return "border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300";
+      return uiStyle("border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300", "border-success/30 bg-success-surface text-success");
     case "disabled":
       return "border-muted bg-muted text-muted-foreground";
     case "archived":
@@ -53,9 +54,9 @@ export type MyValueState = "set" | "not_set" | "inactive";
 export function myValueTone(state: MyValueState): string {
   switch (state) {
     case "set":
-      return "border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300";
+      return uiStyle("border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300", "border-success/30 bg-success-surface text-success");
     case "not_set":
-      return "border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-300";
+      return uiStyle("border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-300", "border-warning/30 bg-warning-surface text-warning");
     case "inactive":
       return "border-muted bg-muted text-muted-foreground";
   }

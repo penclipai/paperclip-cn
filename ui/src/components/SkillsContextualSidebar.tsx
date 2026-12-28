@@ -1,8 +1,10 @@
 import { translateInstant } from "@/i18n";
 import { useTranslation } from "react-i18next";
 import { GithubIcon } from "@/components/icons/github-icon";
-import { Compass, Library, PencilRuler } from "lucide-react";
+import { Compass, Library, PencilRuler, ShieldCheck } from "lucide-react";
 import { useLocation } from "@/lib/router";
+import { useCompany } from "@/context/CompanyContext";
+import { usePendingMcpSkillReviewCount } from "@/components/skills/ConnectedAppSkills";
 import {
   resolveSkillsNavigationView,
   SKILLS_NAVIGATION_HREFS,
@@ -22,7 +24,9 @@ export {
 export function SkillsContextualSidebar() {
   useTranslation();
   const location = useLocation();
+  const { selectedCompanyId } = useCompany();
   const activeView = resolveSkillsNavigationView(location.pathname, location.search);
+  const reviewCount = usePendingMcpSkillReviewCount(selectedCompanyId);
 
   return (
     <ContextualSidebarFrame
@@ -51,6 +55,15 @@ export function SkillsContextualSidebar() {
             label={translateInstant("Discover")}
             icon={Compass}
             active={activeView === "discover"}
+            end
+          />
+          <SidebarNavItem
+            to={SKILLS_NAVIGATION_HREFS.review}
+            label="Review"
+            icon={ShieldCheck}
+            active={activeView === "review"}
+            badge={reviewCount}
+            badgeLabel={reviewCount === 1 ? "pending skill review" : "pending skill reviews"}
             end
           />
           <SidebarNavItem to={SKILLS_NAVIGATION_HREFS.sources} label={translateInstant("teamCatalog.step.source_policy")} icon={GithubIcon} active={activeView === "sources"} />

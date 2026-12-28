@@ -9,6 +9,11 @@ import { FileViewerBody, FileViewerMetadataRow } from "@/components/FileViewerSh
 import { Button } from "@/components/ui/button";
 import { FilePreviewModeToggle, type FilePreviewMode } from "@/components/FilePreviewModeToggle";
 import { isHtmlPreview } from "@/lib/html-preview";
+import {
+  RAW_SOURCE_DISABLED_TITLE,
+  TEXT_PREVIEW_MAX_BYTES,
+  textExceedsPreviewByteLimit,
+} from "@/lib/text-preview";
 import type { FileViewerUrlState } from "@/context/FileViewerContext";
 import { copyTextToClipboard } from "@/lib/clipboard";
 import { queryKeys } from "@/lib/queryKeys";
@@ -52,7 +57,16 @@ export function TaskWorkspaceFilePanel({
     ? fileResourcesApi.downloadUrl(issueId, state)
     : null;
 
-  const renderedPreview = resource && (isHtmlPreview(resource.contentType, resource.displayPath || resource.title) || isCsvFile(resource.displayPath || resource.title, resource.contentType ?? "") || /\.(md|markdown|mdown|mkdn|mkd)$/i.test(resource.displayPath || resource.title) || resource.contentType?.includes("markdown"));
+  const isHtml = Boolean(resource && isHtmlPreview(resource.contentType, resource.displayPath || resource.title));
+  const renderedPreview = resource && (isHtml || isCsvFile(resource.displayPath || resource.title, resource.contentType ?? "") || /\.(md|markdown|mdown|mkdn|mkd)$/i.test(resource.displayPath || resource.title) || resource.contentType?.includes("markdown"));
+  const rawDisabled = Boolean(
+    isHtml && contentQuery.data && textExceedsPreviewByteLimit(
+      contentQuery.data.content.data,
+      TEXT_PREVIEW_MAX_BYTES,
+      contentQuery.data.resource.byteSize,
+    ),
+  );
+  const effectivePreviewMode: FilePreviewMode = rawDisabled ? "rendered" : previewMode;
 
   return (
     <div className="flex h-full min-h-0 flex-col bg-muted/20">
@@ -80,7 +94,15 @@ export function TaskWorkspaceFilePanel({
               {copied ? <Check aria-hidden /> : <Copy aria-hidden />}
             </Button>
           ) : null}
-          {renderedPreview && contentQuery.data ? <FilePreviewModeToggle mode={previewMode} onChange={setPreviewMode} label={translateInstant("File preview mode")} /> : null}
+          {renderedPreview && contentQuery.data ? (
+            <FilePreviewModeToggle
+              mode={effectivePreviewMode}
+              onChange={setPreviewMode}
+              label={translateInstant("File preview mode")}
+              rawDisabled={rawDisabled}
+              rawDisabledTitle={RAW_SOURCE_DISABLED_TITLE}
+            />
+          ) : null}
           {downloadUrl ? (
             <Button asChild variant="ghost" size="icon-sm">
               <a href={downloadUrl} download={resource?.title} aria-label={translateInstant("artifacts.downloadFile")} title={translateInstant("artifacts.downloadFile")}>
@@ -93,7 +115,7 @@ export function TaskWorkspaceFilePanel({
       <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
         <div className="sr-only" aria-live="polite">{announcement}</div>
         <FileViewerBody
-          previewMode={previewMode}
+          previewMode={effectivePreviewMode}
           resolveQuery={resourceQuery}
           contentQuery={contentQuery}
           elapsedMs={0}

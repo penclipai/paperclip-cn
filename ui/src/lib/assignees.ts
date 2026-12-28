@@ -95,7 +95,7 @@ export function currentUserAssigneeOption(currentUserId: string | null | undefin
   return [{
     id: assigneeValueFromSelection({ assigneeUserId: currentUserId }),
     label: translateInstant("Me"),
-    searchText: currentUserId === "local-board" ? "me board human local-board" : `me human ${currentUserId}`,
+    searchText: currentUserId === "local-board" ? "me user human local-board" : `me human ${currentUserId}`,
   }];
 }
 
@@ -120,6 +120,6 @@ export function formatUserLabel(
       : (userLabels as Record<string, string>)[userId];
     if (typeof label === "string" && label.trim()) return label;
   }
-  if (userId === "local-board") return translateInstant("Board");
+  if (userId === "local-board") return translateInstant("Local user");
   return userId.slice(0, 5);
 }

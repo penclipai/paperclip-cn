@@ -729,6 +729,11 @@
     "zh-CN": "可选覆盖 Gemini ACP 服务器命令。默认使用 gemini --acp。",
     "reviewedEnglishHash": "69f78b94e8530f359c3d39c937344c10a5ec61f7552c8c7320901d84a34fdcea"
   },
+  "Optional override for your provider endpoint (sets KIMI_MODEL_BASE_URL).": {
+    "en": "Optional override for your provider endpoint (sets KIMI_MODEL_BASE_URL).",
+    "zh-CN": "可选：覆盖提供商端点地址（设置 KIMI_MODEL_BASE_URL）。",
+    "reviewedEnglishHash": "4563793b252422e11c1f764be43f4ac66a37aa7a78ccd2a707dd11ede6e62341"
+  },
   "Optional override. Leave blank to use the package name.": {
     "en": "Optional override. Leave blank to use the package name.",
     "zh-CN": "可选覆盖。留空则使用包名称。",
@@ -763,6 +768,11 @@
     "en": "Optional ·",
     "zh-CN": "可选 ·",
     "reviewedEnglishHash": "389cad6e647de7613f2cd937c0e5d0c25f8dd4a93be187ab9af18faaafb79aa1"
+  },
+  "Optional. When authenticating with KIMI_MODEL_API_KEY, sets KIMI_MODEL_NAME for the provider endpoint.": {
+    "en": "Optional. When authenticating with KIMI_MODEL_API_KEY, sets KIMI_MODEL_NAME for the provider endpoint.",
+    "zh-CN": "可选：使用 KIMI_MODEL_API_KEY 鉴权时，为提供商端点设置 KIMI_MODEL_NAME。",
+    "reviewedEnglishHash": "b2f90c721bdc0a07b456f8af3feb857c292cfaedd0e69684255b5eca12560998"
   },
   "Or use an organization secret": {
     "en": "Or use an organization secret",

@@ -1,0 +1,64 @@
+{
+  "name": "@penclipai/plugin-azure-foundry",
+  "version": "0.1.0",
+  "description": "Microsoft Foundry (Azure Hosted Agents & BYO AKS) sandbox provider plugin for Paperclip environments",
+  "license": "MIT",
+  "homepage": "https://github.com/penclipai/paperclip-cn",
+  "bugs": {
+    "url": "https://github.com/penclipai/paperclip-cn/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/penclipai/paperclip-cn",
+    "directory": "packages/plugins/sandbox-providers/azure-foundry"
+  },
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "publishConfig": {
+    "access": "public",
+    "exports": {
+      ".": {
+        "types": "./dist/index.d.ts",
+        "import": "./dist/index.js"
+      }
+    },
+    "main": "./dist/index.js",
+    "types": "./dist/index.d.ts"
+  },
+  "files": [
+    "dist",
+    "container",
+    "scripts"
+  ],
+  "paperclipPlugin": {
+    "manifest": "./dist/manifest.js",
+    "worker": "./dist/worker.js"
+  },
+  "keywords": [
+    "paperclip",
+    "plugin",
+    "sandbox",
+    "azure",
+    "microsoft-foundry",
+    "aks"
+  ],
+  "scripts": {
+    "prebuild": "node ../../../../scripts/ensure-plugin-build-deps.mjs",
+    "build": "node ../../../../scripts/fs-ops.mjs rm dist && tsc",
+    "clean": "node ../../../../scripts/fs-ops.mjs rm dist",
+    "typecheck": "node ../../../../scripts/ensure-plugin-build-deps.mjs && tsc --noEmit",
+    "test": "node ../../../../scripts/ensure-plugin-build-deps.mjs && vitest run --config vitest.config.ts",
+    "prepack": "node ../../../../scripts/fs-ops.mjs rm package.dev.json && node ../../../../scripts/fs-ops.mjs cp package.json package.dev.json && node ../../../../scripts/generate-plugin-package-json.mjs",
+    "postpack": "node ../../../../scripts/fs-ops.mjs mv --if-exists package.dev.json package.json"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2"
+  },
+  "engines": {
+    "node": ">=24.11.0"
+  }
+}

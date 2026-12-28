@@ -3,7 +3,9 @@ import { useTranslation } from "react-i18next";
 import { useEffect, useId, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
+  aiConnectionCatalogSlug,
   FAST_RESPONSE_DEFAULT_MODEL,
+  hidesCompanySection,
   type FastResponseSettings,
   type AiManagedConnectionSummary,
   type FastResponseTestResult,
@@ -11,6 +13,7 @@ import {
   type AiProvider,
 } from "@penclipai/shared";
 import { fastResponsesApi } from "@/api/fast-responses";
+import { useHiddenSettings } from "@/hooks/useHiddenSettings";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { ToggleField } from "@/components/agent-config-primitives";
@@ -95,6 +98,9 @@ export function FastResponseSettingsView({
     onConnectionChange?.(connection.id);
   }, [newlyConnectedId, choices, onConnectionChange]);
   const selected = choices.find((c) => c.grantId === draft.grantId);
+  const savingPluginDefault = Boolean(
+    settings.usingPluginDefault && !draft.connectionId,
+  );
   const dirty =
     draft.enabled !== settings.enabled ||
     draft.grantId !== settings.grantId ||
@@ -120,8 +126,8 @@ export function FastResponseSettingsView({
           id: c.grantId,
           name: c.name,
           description:
-            translateInstant(c.status === "connected" ? "apps.detail.status.connected" : "apps.detail.status.needsAttention"),
-          icon: <AppLogo name={c.provider} brandKey={c.provider} size={24} />,
+            c.status === "connected" ? "Connected" : "Needs attention",
+          icon: <AppLogo name={c.name} brandKey={aiConnectionCatalogSlug(c.provider, c.routing)} size={24} />,
         }))}
         onSelect={(grantId) => {
           const c = choices.find((c) => c.grantId === grantId)!;
@@ -138,7 +144,7 @@ export function FastResponseSettingsView({
           onConnectionChange?.(c.id);
         }}
       />
-      {!choices.length && (
+      {!choices.length && !settings.usingPluginDefault && !settings.usingCloudTrialDefault && (
         <p className="text-sm text-muted-foreground">
           {translateInstant("Add a shared API connection in Apps to get started.")}</p>
       )}
@@ -150,6 +156,54 @@ export function FastResponseSettingsView({
         <Link to="/apps" className="text-sm underline underline-offset-4">
           {translateInstant("Manage connections")}</Link>
       </div>
+      {settings.usingPluginDefault && !draft.connectionId && (
+        <fieldset disabled={saving || testing} className="space-y-4">
+          <p role="status" className="text-sm text-muted-foreground">
+            Using an installed AI provider plugin by default. Enable or disable fast responses below, or select your own shared API connection.
+          </p>
+          <ToggleField
+            label="Enable fast responses"
+            checked={draft.enabled}
+            onChange={(enabled) =>
+              setDraft((d) => ({
+                ...d,
+                enabled,
+              }))
+            }
+          />
+          <div className="space-y-2">
+            <ToggleField
+              label="Allow company-sponsored fast responses"
+              checked={draft.allowSponsored}
+              onChange={(allowSponsored) =>
+                setDraft((d) => ({ ...d, allowSponsored }))
+              }
+            />
+            <p className="text-xs text-muted-foreground">
+              Covers accepted external messages from people without a linked
+              Paperclip account.
+            </p>
+          </div>
+        </fieldset>
+      )}
+      {settings.usingCloudTrialDefault && !draft.connectionId && (
+        <fieldset disabled={saving || testing} className="space-y-4">
+          <p role="status" className="text-sm text-muted-foreground">
+            Using Paperclip starter inference ({settings.model ?? FAST_RESPONSE_DEFAULT_MODEL}) by default. Disable fast responses below or select your own shared API connection.
+          </p>
+          <ToggleField
+            label="Enable fast responses"
+            checked={draft.enabled}
+            onChange={(enabled) =>
+              setDraft((d) => ({
+                ...d,
+                enabled,
+                model: enabled ? settings.model : null,
+              }))
+            }
+          />
+        </fieldset>
+      )}
       {draft.connectionId && (
         <fieldset disabled={saving || testing} className="space-y-4">
           {!selected && (
@@ -241,6 +295,7 @@ export function FastResponseSettingsView({
               saving ||
               testing ||
               (draft.enabled &&
+                !savingPluginDefault &&
                 (!draft.model || selected?.status !== "connected"))
             }
             onClick={() => onSave(draft)}
@@ -258,11 +313,17 @@ export function FastResponseSettingsSection({
   companyId: string;
 }) {
   useTranslation();
+  const { hidden: hiddenSettings } = useHiddenSettings();
+  const hiddenByOperator = hidesCompanySection(
+    hiddenSettings,
+    "company.connections.fastResponses",
+  );
   const client = useQueryClient(),
     key = ["fast-response", companyId];
   const query = useQuery({
     queryKey: key,
     queryFn: () => fastResponsesApi.settings(companyId),
+    enabled: !hiddenByOperator,
   });
   const [newlyConnectedId, setNewlyConnectedId] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
@@ -271,7 +332,7 @@ export function FastResponseSettingsSection({
   const models = useQuery({
     queryKey: ["fast-response-models", companyId, connectionId],
     queryFn: () => fastResponsesApi.models(companyId, connectionId!),
-    enabled: Boolean(connectionId),
+    enabled: Boolean(connectionId) && !hiddenByOperator,
   });
   const settingsRevision = JSON.stringify(
     query.data?.settings ?? { companyId },
@@ -299,6 +360,7 @@ export function FastResponseSettingsSection({
       client.setQueryData(key, { ...query.data, settings });
     },
   });
+  if (hiddenByOperator) return null;
   if (query.isPending)
     return (
       <p className="text-sm text-muted-foreground">{translateInstant("Loading fast response…")}</p>
@@ -312,7 +374,8 @@ export function FastResponseSettingsSection({
           {translateInstant("Try again")}</Button>
       </div>
     );
-  if (!query.data?.canManage || !query.data.settings) return null;
+  if (query.data?.managedByCloud || !query.data?.canManage || !query.data.settings)
+    return null;
   return (
     <>
       <FastResponseSettingsView

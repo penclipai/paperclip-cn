@@ -32,6 +32,12 @@ describe("adapter display registry", () => {
   ])("keeps saved %s external runners branded by provider", (provider, label) => {
     const type = agentDisplayAdapterType({ adapterType: "paperclip_runner", adapterConfig: { provider } });
     expect(getAdapterDisplay(type).label).toBe(label);
+    expect(agentDisplayAdapterType({ adapterType: "paperclip_runner", adapterConfig: { provider: "acpx", acpxAgent: "copilot" } })).toBe("copilot_runtime");
+    expect(getAdapterLabel(agentDisplayAdapterType({ adapterType: "paperclip_runner", adapterConfig: { provider: "acpx", acpxAgent: "copilot" } }))).toBe("zh:GitHub Copilot");
+    expect(agentDisplayAdapterType({ adapterType: "paperclip_runner", adapterConfig: { provider: "acpx", acpxAgent: "grok" } })).toBe("grok_local");
+    expect(agentDisplayAdapterType({ adapterType: "paperclip_runner", adapterConfig: { provider: "acpx", acpxAgent: "kimi" } })).toBe("kimi_local");
+    expect(agentDisplayAdapterType({ adapterType: "paperclip_runner", adapterConfig: { provider: "acpx", acpxAgent: "cursor" } })).toBe("cursor");
+    expect(agentDisplayAdapterType({ adapterType: "paperclip_runner", adapterConfig: { provider: "cursor_cloud" } })).toBe("cursor_cloud");
   });
   it("brands saved Codex runners as Codex without guessing managed or unknown providers", () => {
     expect(agentDisplayAdapterType({ adapterType: "paperclip_runner", adapterConfig: { provider: "codex" } })).toBe("codex_local");

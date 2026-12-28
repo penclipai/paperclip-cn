@@ -1,3 +1,4 @@
+import { uiStyle } from "@/lib/ui-refresh";
 import type { ProviderTraceMetadata } from "@penclipai/shared";
 import { Bug, CircleOff } from "lucide-react";
 import { useTranslation } from "react-i18next";
@@ -67,8 +68,8 @@ export function ProviderTraceStatusBadge({
         labelKey === "providerTrace.off" || labelKey === "providerTrace.deleted" || labelKey === "providerTrace.expired"
           ? "border-border bg-background text-muted-foreground"
           : warning
-            ? "border-red-500/30 bg-red-500/10 text-red-700 dark:text-red-300"
-            : "border-amber-500/30 bg-amber-500/10 text-amber-800 dark:text-amber-200",
+            ? uiStyle("border-red-500/30 bg-red-500/10 text-red-700 dark:text-red-300", "border-destructive/30 bg-danger-surface text-destructive")
+            : uiStyle("border-amber-500/30 bg-amber-500/10 text-amber-800 dark:text-amber-200", "border-warning/30 bg-warning-surface text-warning"),
         className,
       )}
       title={

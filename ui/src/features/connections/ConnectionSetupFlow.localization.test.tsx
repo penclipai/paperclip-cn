@@ -64,28 +64,32 @@ vi.mock("@/lib/router", () => ({
   useParams: () => ({ appKey: route.appKey }),
   useSearchParams: () => [new URLSearchParams(route.method ? { method: route.method } : {})],
 }));
-vi.mock("@tanstack/react-query", () => ({
-  useQuery: ({ queryKey }: { queryKey: readonly unknown[] }) => {
-    if (queryKey[0] === "apps" && queryKey[2] === "gallery") return queryResult;
-    if (queryKey[0] === "cloud-connector") return enrollmentQueryResult;
-    if (queryKey[0] === "tools" && queryKey[2] === "applications") {
-      return { ...listQueryResult, data: { applications: [] } };
-    }
-    if (queryKey[0] === "tools" && queryKey[2] === "connections") {
-      return { ...listQueryResult, data: { connections: [] } };
-    }
-    if (queryKey[0] === "health") {
-      return { data: undefined, isLoading: false, isError: false, isFetched: true };
-    }
-    if (queryKey[0] === "instance" && queryKey[1] === "experimental-settings") {
-      return { data: undefined, isLoading: false, isError: false, isFetched: true };
-    }
-    if (queryKey[0] === "tools" || queryKey[0] === "agents") return listQueryResult;
-    throw new Error(`Unexpected query: ${JSON.stringify(queryKey)}`);
-  },
-  useMutation: () => mutationResult,
-  useQueryClient: () => queryClient,
-}));
+vi.mock("@tanstack/react-query", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@tanstack/react-query")>();
+  return {
+    ...actual,
+    useQuery: ({ queryKey }: { queryKey: readonly unknown[] }) => {
+      if (queryKey[0] === "apps" && queryKey[2] === "gallery") return queryResult;
+      if (queryKey[0] === "cloud-connector") return enrollmentQueryResult;
+      if (queryKey[0] === "tools" && queryKey[2] === "applications") {
+        return { ...listQueryResult, data: { applications: [] } };
+      }
+      if (queryKey[0] === "tools" && queryKey[2] === "connections") {
+        return { ...listQueryResult, data: { connections: [] } };
+      }
+      if (queryKey[0] === "health") {
+        return { data: undefined, isLoading: false, isError: false, isFetched: true };
+      }
+      if (queryKey[0] === "instance" && queryKey[1] === "experimental-settings") {
+        return { data: undefined, isLoading: false, isError: false, isFetched: true };
+      }
+      if (queryKey[0] === "tools" || queryKey[0] === "agents") return listQueryResult;
+      throw new Error(`Unexpected query: ${JSON.stringify(queryKey)}`);
+    },
+    useMutation: () => mutationResult,
+    useQueryClient: () => queryClient,
+  };
+});
 
 import { ConnectionSetupFlow } from "./ConnectionSetupFlow";
 

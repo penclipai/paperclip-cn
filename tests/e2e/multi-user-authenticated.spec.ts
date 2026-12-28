@@ -134,7 +134,7 @@ async function acceptBootstrapInvite(page: Page, inviteUrl: string) {
   ).toBeVisible({
     timeout: 20_000,
   });
-  await page.getByRole("link", { name: "Open board" }).click();
+  await page.getByRole("link", { name: "Open Paperclip" }).click();
 }
 
 async function createCompanyForSession(page: Page, nextCompanyName: string) {

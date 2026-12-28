@@ -169,9 +169,8 @@ export function ConfigureBuiltInAgentModal({
 
         <div className="space-y-4">
           <InlineBanner tone="info" compact>
-            {translateInstant("Creates")}{" "}<strong>{definition.displayName}</strong> {translateInstant("in your roster, badged")}{" "}
-            <strong>{translateInstant("Built-in")}</strong>. Organizations that require hire approval will queue this for the
-            board.
+            Creates <strong>{definition.displayName}</strong> in your roster, badged{" "}
+            <strong>{translateInstant("Built-in")}</strong>. If your organization requires approval for new hires, this agent will wait for approval.
           </InlineBanner>
 
           <Field label={translateInstant("Harness")}>
